@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/attendance_model.dart';
+import '../models/event_model.dart';
 import '../services/attendance_service.dart';
 
 class NotificationService {
@@ -16,6 +17,8 @@ class NotificationService {
   static final AudioPlayer _audioPlayer = AudioPlayer();
 
   static bool _isInitialized = false;
+  static final Map<String, Future<void>> _eventReminderOperations = {};
+  static final Set<String> _cancelledEventReminderIds = <String>{};
 
   static const String _keyNotificationsMuted = 'notifications_muted_v1';
   static final ValueNotifier<bool> isMutedNotifier = ValueNotifier<bool>(false);
@@ -301,8 +304,23 @@ class NotificationService {
     } catch (_) {}
   }
 
-  /// Calcula la siguiente instancia de una hora específica (repite diario)
-  static tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
+  static Future<void> _cancelAttendanceAlarm(int baseId) async {
+    await cancel(baseId); // Cancela la alarma diaria de versiones anteriores.
+    for (var day = DateTime.monday; day <= DateTime.friday; day++) {
+      await cancel(_weekdayNotificationId(baseId, day));
+    }
+  }
+
+  static int _weekdayNotificationId(int baseId, int weekday) =>
+      baseId * 10 + weekday;
+
+  /// Calcula la siguiente instancia de una hora para un día de la semana.
+  static tz.TZDateTime _nextInstanceOfWeekday(
+    int hour,
+    int minute,
+    int weekday, {
+    bool skipToday = false,
+  }) {
     final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
     tz.TZDateTime scheduledDate = tz.TZDateTime(
       tz.local,
@@ -312,68 +330,86 @@ class NotificationService {
       hour,
       minute,
     );
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
+    var daysUntilWeekday = (weekday - now.weekday + 7) % 7;
+    if (daysUntilWeekday == 0 &&
+        (skipToday || scheduledDate.isBefore(now))) {
+      daysUntilWeekday = 7;
     }
-    return scheduledDate;
+    return scheduledDate.add(Duration(days: daysUntilWeekday));
   }
 
-  /// Programa una alarma local en el sistema operativo
-  /// ESTO FUNCIONA 100% OFFLINE Y CON LA APLICACIÓN COMPLETAMENTE CERRADA
-  static Future<void> _scheduleDailyAlarm({
+  /// Programa recordatorios semanales de asistencia solo de lunes a viernes.
+  static Future<void> _scheduleWeekdayAlarms({
     required int id,
     required String title,
     required String body,
     required int hour,
     required int minute,
+    bool skipToday = false,
   }) async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
 
     try {
-      final scheduledTime = _nextInstanceOfTime(hour, minute);
       final details = _getNotificationDetails();
-
-      // Intento con scheduleMode dinámico según preferencia de Doze / Modo Reposo
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          id,
-          title,
-          body,
-          scheduledTime,
-          details,
-          androidScheduleMode: _activeScheduleMode,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          matchDateTimeComponents: DateTimeComponents.time,
+      final now = tz.TZDateTime.now(tz.local);
+      for (var day = DateTime.monday; day <= DateTime.friday; day++) {
+        final scheduledTime = _nextInstanceOfWeekday(
+          hour,
+          minute,
+          day,
+          skipToday: skipToday && day == now.weekday,
         );
-      } catch (_) {
-        // Fallback por si el dispositivo restringe alarmas exactas
-        await _notificationsPlugin.zonedSchedule(
-          id,
-          title,
-          body,
-          scheduledTime,
-          details,
-          androidScheduleMode: _fallbackScheduleMode,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          matchDateTimeComponents: DateTimeComponents.time,
-        );
+        final notificationId = _weekdayNotificationId(id, day);
+        try {
+          await _notificationsPlugin.zonedSchedule(
+            notificationId,
+            title,
+            body,
+            scheduledTime,
+            details,
+            androidScheduleMode: _activeScheduleMode,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          );
+        } catch (_) {
+          await _notificationsPlugin.zonedSchedule(
+            notificationId,
+            title,
+            body,
+            scheduledTime,
+            details,
+            androidScheduleMode: _fallbackScheduleMode,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+          );
+        }
       }
-      debugPrint('Alarma programada offline id=$id a las $hour:$minute');
+      debugPrint('Recordatorios de asistencia programados de lunes a viernes para id=$id a las $hour:$minute');
     } catch (e) {
-      debugPrint('Error programando alarma id=$id: $e');
+      debugPrint('Error programando recordatorio semanal id=$id: $e');
     }
   }
 
-  /// Programa todas las alertas diarias de asistencia institucional en el SO
-  static Future<void> scheduleAllAttendanceReminders() async {
+  /// Programa las alertas de asistencia institucional de lunes a viernes.
+  static Future<void> scheduleAllAttendanceReminders({
+    Set<int> skipTodayIds = const <int>{},
+  }) async {
     if (isMutedNotifier.value) {
       await cancelAll();
       return;
     }
 
     final prefs = await SharedPreferences.getInstance();
+    for (final id in [
+      ID_MORNING_ENTRY,
+      ID_MORNING_EXIT,
+      ID_AFTERNOON_ENTRY,
+      ID_AFTERNOON_EXIT,
+    ]) {
+      await _cancelAttendanceAlarm(id);
+    }
 
     final morningEntryEnabled = prefs.getBool('notif_morning_entry') ?? true;
     final morningExitEnabled = prefs.getBool('notif_morning_exit') ?? true;
@@ -409,60 +445,104 @@ class NotificationService {
 
     // 1. Entrada Mañana
     if (morningEntryEnabled) {
-      await _scheduleDailyAlarm(
+      await _scheduleWeekdayAlarms(
         id: ID_MORNING_ENTRY,
         title: 'IIAP • Entrada Turno Mañana',
         body: '¡Buenos días! Recuerda registrar tu asistencia de ingreso al IIAP.',
         hour: mInH,
         minute: mInM,
+        skipToday: skipTodayIds.contains(ID_MORNING_ENTRY),
       );
     } else {
-      await cancel(ID_MORNING_ENTRY);
+      await _cancelAttendanceAlarm(ID_MORNING_ENTRY);
     }
 
     // 2. Salida Mañana
     if (morningExitEnabled) {
-      await _scheduleDailyAlarm(
+      await _scheduleWeekdayAlarms(
         id: ID_MORNING_EXIT,
         title: 'IIAP • Salida Turno Mañana',
         body: '¡Hora de refrigerio! Recuerda marcar tu salida del turno de la mañana.',
         hour: mOutH,
         minute: mOutM,
+        skipToday: skipTodayIds.contains(ID_MORNING_EXIT),
       );
     } else {
-      await cancel(ID_MORNING_EXIT);
+      await _cancelAttendanceAlarm(ID_MORNING_EXIT);
     }
 
     // 3. Entrada Tarde
     if (afternoonEntryEnabled) {
-      await _scheduleDailyAlarm(
+      await _scheduleWeekdayAlarms(
         id: ID_AFTERNOON_ENTRY,
         title: 'IIAP • Entrada Turno Tarde',
         body: 'Buenas tardes. Recuerda registrar tu asistencia de ingreso de la tarde.',
         hour: aInH,
         minute: aInM,
+        skipToday: skipTodayIds.contains(ID_AFTERNOON_ENTRY),
       );
     } else {
-      await cancel(ID_AFTERNOON_ENTRY);
+      await _cancelAttendanceAlarm(ID_AFTERNOON_ENTRY);
     }
 
     // 4. Salida Tarde
     if (afternoonExitEnabled) {
-      await _scheduleDailyAlarm(
+      await _scheduleWeekdayAlarms(
         id: ID_AFTERNOON_EXIT,
         title: 'IIAP • Salida Turno Tarde',
         body: '¡Fin de jornada laboral! Recuerda marcar tu salida del turno de la tarde.',
         hour: aOutH,
         minute: aOutM,
+        skipToday: skipTodayIds.contains(ID_AFTERNOON_EXIT),
       );
     } else {
-      await cancel(ID_AFTERNOON_EXIT);
+      await _cancelAttendanceAlarm(ID_AFTERNOON_EXIT);
     }
   }
 
   /// Programa recordatorios para un evento institucional (1h antes, 15m antes y cierre)
   /// También se guarda en el SO para dispararse offline y fuera de la app
   static Future<void> scheduleEventReminders({
+    required String eventId,
+    required String title,
+    required String location,
+    required DateTime startDate,
+    DateTime? endDate,
+  }) {
+    if (_cancelledEventReminderIds.contains(eventId)) {
+      return Future<void>.value();
+    }
+    return _enqueueEventReminderOperation(
+      eventId,
+      () => _scheduleEventReminders(
+        eventId: eventId,
+        title: title,
+        location: location,
+        startDate: startDate,
+        endDate: endDate,
+      ),
+    );
+  }
+
+  /// Reactiva recordatorios solo al restaurar un evento cuyo borrado falló.
+  static Future<void> restoreEventReminders({
+    required String eventId,
+    required String title,
+    required String location,
+    required DateTime startDate,
+    DateTime? endDate,
+  }) {
+    _cancelledEventReminderIds.remove(eventId);
+    return scheduleEventReminders(
+      eventId: eventId,
+      title: title,
+      location: location,
+      startDate: startDate,
+      endDate: endDate,
+    );
+  }
+
+  static Future<void> _scheduleEventReminders({
     required String eventId,
     required String title,
     required String location,
@@ -596,11 +676,28 @@ class NotificationService {
   }
 
   /// Cancela los recordatorios de un evento (apertura y cierre)
-  static Future<void> cancelEventReminders(String eventId) async {
-    final hash = (eventId.hashCode % 10000).abs();
-    await cancel(ID_EVENT_BASE + hash);
-    await cancel(ID_EVENT_BASE + 10000 + hash);
-    await cancel(ID_EVENT_BASE + 20000 + hash);
+  static Future<void> cancelEventReminders(String eventId) {
+    _cancelledEventReminderIds.add(eventId);
+    return _enqueueEventReminderOperation(eventId, () async {
+      final hash = (eventId.hashCode % 10000).abs();
+      await cancel(ID_EVENT_BASE + hash);
+      await cancel(ID_EVENT_BASE + 10000 + hash);
+      await cancel(ID_EVENT_BASE + 20000 + hash);
+    });
+  }
+
+  static Future<void> _enqueueEventReminderOperation(
+    String eventId,
+    Future<void> Function() operation,
+  ) {
+    final previous = _eventReminderOperations[eventId] ?? Future<void>.value();
+    final next = previous.catchError((_) {}).then((_) => operation());
+    _eventReminderOperations[eventId] = next;
+    return next.whenComplete(() {
+      if (identical(_eventReminderOperations[eventId], next)) {
+        _eventReminderOperations.remove(eventId);
+      }
+    });
   }
 
   /// Sincroniza y cancela/reprograma de inmediato en el SO al tocar los switches
@@ -612,6 +709,13 @@ class NotificationService {
     for (final evt in events) {
       final String id = evt.id.toString();
       final hash = (id.hashCode % 10000).abs();
+
+      if (evt is EventModel &&
+          (evt.status == EventStatus.CANCELLED ||
+              evt.status == EventStatus.COMPLETED)) {
+        await cancelEventReminders(id);
+        continue;
+      }
 
       if (!eventsEnabled) {
         await cancel(ID_EVENT_BASE + hash);
@@ -639,7 +743,23 @@ class NotificationService {
     }
   }
 
-  /// Gestiona la respuesta inteligente cuando el usuario marca asistencia en la app
+  /// Omite la siguiente alarma de salida de hoy y conserva las recurrencias semanales.
+  static Future<void> _skipAttendanceReminderForToday(int reminderId) async {
+    final now = DateTime.now();
+    if (now.weekday == DateTime.saturday ||
+        now.weekday == DateTime.sunday) {
+      return;
+    }
+    final dateKey =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'attendance_skip_reminder_${reminderId}_$dateKey';
+    if (prefs.getBool(key) == true) return;
+    await scheduleAllAttendanceReminders(skipTodayIds: {reminderId});
+    await prefs.setBool(key, true);
+  }
+
+  /// Gestiona la respuesta inteligente cuando el usuario marca asistencia en la app.
   static Future<void> onAttendanceMarked({
     required AttendanceType type,
     required AttendanceShift shift,
@@ -647,16 +767,16 @@ class NotificationService {
     try {
       if (shift == AttendanceShift.MORNING) {
         if (type == AttendanceType.CHECK_OUT) {
-          // Si ya marcó salida de la mañana, cancelar aviso para hoy
-          await cancel(ID_MORNING_EXIT);
+          // Suprimir el aviso de salida de hoy y conservar la recurrencia semanal.
+          await _skipAttendanceReminderForToday(ID_MORNING_EXIT);
         } else if (type == AttendanceType.CHECK_IN) {
           // Asegurar que la alarma de salida a las 13:00 esté activa
           await scheduleAllAttendanceReminders();
         }
       } else if (shift == AttendanceShift.AFTERNOON) {
         if (type == AttendanceType.CHECK_OUT) {
-          // Si ya marcó salida de la tarde, cancelar aviso para hoy
-          await cancel(ID_AFTERNOON_EXIT);
+          // Suprimir el aviso de salida de hoy y conservar la recurrencia semanal.
+          await _skipAttendanceReminderForToday(ID_AFTERNOON_EXIT);
         } else if (type == AttendanceType.CHECK_IN) {
           // Asegurar que la alarma de salida a las 18:30 esté activa
           await scheduleAllAttendanceReminders();
@@ -682,6 +802,10 @@ class NotificationService {
   }) async {
     try {
       final now = DateTime.now();
+      if (now.weekday == DateTime.saturday ||
+          now.weekday == DateTime.sunday) {
+        return;
+      }
       final nowTotalMinutes = now.hour * 60 + now.minute;
       final dateKey =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
@@ -723,7 +847,7 @@ class NotificationService {
           }
         }
       } else if (morningCheckOut != null) {
-        await cancel(ID_MORNING_EXIT);
+        await _skipAttendanceReminderForToday(ID_MORNING_EXIT);
       }
 
       // Regla Tarde:
@@ -741,7 +865,7 @@ class NotificationService {
           }
         }
       } else if (afternoonCheckOut != null) {
-        await cancel(ID_AFTERNOON_EXIT);
+        await _skipAttendanceReminderForToday(ID_AFTERNOON_EXIT);
       }
     } catch (e) {
       debugPrint('Aviso en checkAndTriggerCheckoutReminder: $e');

@@ -9,7 +9,6 @@ import '../../services/auth_service.dart';
 import '../../services/users_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
-import '../../services/connectivity_service.dart';
 import '../../services/api_client.dart';
 import '../../widgets/photo_viewer_dialog.dart';
 import '../../widgets/app_cached_avatar.dart';
@@ -2298,7 +2297,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   Center(
                     child: Column(
                       children: [
-                        // Avatar con indicador de estado verde y botón de cámara
+                        // Avatar y botón para cambiar la foto.
                         Stack(
                           clipBehavior: Clip.none,
                           children: [
@@ -2308,46 +2307,17 @@ class _ProfileTabState extends State<ProfileTab> {
                                 tag: user.photoUrl != null && user.photoUrl!.isNotEmpty
                                     ? 'profile_photo_${user.photoUrl}'
                                     : 'profile_avatar_placeholder',
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: primaryColor.withValues(alpha: 0.5),
-                                      width: 2.5,
-                                    ),
-                                  ),
-                                  child: AppCachedAvatar(
-                                    imageUrl: user.photoUrl,
-                                    name: user.fullName,
-                                    size: 92,
-                                    backgroundColor: isDark ? const Color(0xFF16202A) : const Color(0xFFE2E8F0),
-                                    textColor: isDark ? Colors.white : ThemeService.primaryColor(context),
-                                  ),
+                                child: AppCachedAvatar(
+                                  imageUrl: user.photoUrl,
+                                  name: user.fullName,
+                                  size: 92,
+                                  backgroundColor: isDark
+                                      ? const Color(0xFF16202A)
+                                      : const Color(0xFFE2E8F0),
+                                  textColor: isDark
+                                      ? Colors.white
+                                      : ThemeService.primaryColor(context),
                                 ),
-                              ),
-                            ),
-
-                            // Punto verde superior derecho (En línea reactivo a internet)
-                            Positioned(
-                              top: 2,
-                              right: 2,
-                              child: ValueListenableBuilder<bool>(
-                                valueListenable: ConnectivityService.isOnlineNotifier,
-                                builder: (context, isOnline, _) {
-                                  if (!isOnline) return const SizedBox.shrink();
-                                  return Container(
-                                    width: 15,
-                                    height: 15,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF22C55E),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: _cardBg(context),
-                                        width: 2.5,
-                                      ),
-                                    ),
-                                  );
-                                },
                               ),
                             ),
 

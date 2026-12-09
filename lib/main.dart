@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'config/api_config.dart';
 import 'services/theme_service.dart';
+import 'services/app_startup.dart';
 import 'services/wallpaper_service.dart';
 import 'services/storage_service.dart';
 import 'services/attendance_service.dart';
@@ -26,26 +29,36 @@ void main() async {
     ),
   );
 
-  // Inicialización paralela inmediata de almacenamiento y configuración (0 ms de espera)
-  await Future.wait([
-    ThemeService.init(),
-    WallpaperService.init(),
-    ApiConfig.init(),
-    StorageService.init(),
-    AttendanceService.init(),
-    OfflineSyncService.init(),
-  ]);
-
-  // Iniciar conectividad y notificaciones en segundo plano sin frenar el primer renderizado de la app
-  ConnectivityService.init();
+  // Iniciar la restauración esencial sin bloquear el primer renderizado.
+  AppStartup.sessionReady = () async {
+    await Future.wait<void>([
+      StorageService.init(),
+      ApiConfig.init(),
+    ]);
+  }();
+  AppStartup.ready = () async {
+    await AppStartup.sessionReady;
+    await Future.wait<void>([
+      ThemeService.init(),
+      WallpaperService.init(),
+    ]);
+  }();
 
   runApp(const MyApp());
 
   // Servicios secundarios en segundo plano (diferidos al primer frame para renderizado inmediato a 60/120 FPS)
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    ScheduleService.init();
-    NotificationService.init();
-    QuickActionsService.init();
+    unawaited(() async {
+      await AppStartup.ready;
+      await Future.wait<void>([
+        AttendanceService.init(),
+        OfflineSyncService.init(),
+      ]);
+      ConnectivityService.init();
+      ScheduleService.init();
+      NotificationService.init();
+      QuickActionsService.init();
+    }());
   });
 }
 
@@ -174,6 +187,149 @@ class MyApp extends StatelessWidget {
                 : accent.darkScaffoldBg,
             cardColor: accent.darkCardBg,
             dividerColor: accent.darkCardBorder,
+            dialogTheme: DialogThemeData(
+              backgroundColor: accent.darkCardBg,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: accent.darkCardBorder),
+              ),
+            ),
+            bottomSheetTheme: BottomSheetThemeData(
+              backgroundColor: accent.darkCardBg,
+              modalBackgroundColor: accent.darkCardBg,
+              surfaceTintColor: Colors.transparent,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+              ),
+            ),
+            popupMenuTheme: PopupMenuThemeData(
+              color: accent.darkCardBg,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: accent.darkCardBorder),
+              ),
+            ),
+            chipTheme: ChipThemeData(
+              backgroundColor: accent.darkContainer.withValues(alpha: 0.48),
+              selectedColor: accent.darkPrimary.withValues(alpha: 0.2),
+              side: BorderSide(color: accent.darkCardBorder),
+              labelStyle: TextStyle(color: accent.darkPrimary),
+              secondaryLabelStyle: TextStyle(color: accent.darkPrimary),
+              checkmarkColor: accent.darkPrimary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: accent.darkCardBg,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: accent.darkCardBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: accent.darkPrimary, width: 1.5),
+              ),
+              labelStyle: TextStyle(color: accent.darkPrimary),
+              floatingLabelStyle: TextStyle(color: accent.darkPrimary),
+              prefixIconColor: accent.darkPrimary,
+              suffixIconColor: accent.darkPrimary,
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(foregroundColor: accent.darkPrimary),
+            ),
+            outlinedButtonTheme: OutlinedButtonThemeData(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent.darkPrimary,
+                side: BorderSide(color: accent.darkPrimary.withValues(alpha: 0.7)),
+              ),
+            ),
+            iconButtonTheme: IconButtonThemeData(
+              style: IconButton.styleFrom(foregroundColor: accent.darkPrimary),
+            ),
+            progressIndicatorTheme: ProgressIndicatorThemeData(color: accent.darkPrimary),
+            checkboxTheme: CheckboxThemeData(
+              fillColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected) ? accent.darkPrimary : null),
+              checkColor: WidgetStatePropertyAll(accent.darkScaffoldBg),
+              side: BorderSide(color: accent.darkCardBorder),
+            ),
+            radioTheme: RadioThemeData(
+              fillColor: WidgetStateProperty.resolveWith((_) => accent.darkPrimary),
+            ),
+            switchTheme: SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected) ? accent.darkPrimary : accent.darkCardBorder),
+              trackColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected)
+                      ? accent.darkPrimary.withValues(alpha: 0.35)
+                      : accent.darkCardBg),
+            ),
+            sliderTheme: SliderThemeData(
+              activeTrackColor: accent.darkPrimary,
+              thumbColor: accent.darkPrimary,
+              inactiveTrackColor: accent.darkCardBorder,
+              overlayColor: accent.darkPrimary.withValues(alpha: 0.16),
+            ),
+            datePickerTheme: DatePickerThemeData(
+              backgroundColor: accent.darkCardBg,
+              surfaceTintColor: Colors.transparent,
+              headerBackgroundColor: accent.darkContainer,
+              headerForegroundColor: Colors.white,
+              todayForegroundColor: WidgetStatePropertyAll(accent.darkPrimary),
+              todayBackgroundColor: WidgetStatePropertyAll(
+                accent.darkPrimary.withValues(alpha: 0.16),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: accent.darkCardBorder),
+              ),
+            ),
+            timePickerTheme: TimePickerThemeData(
+              backgroundColor: accent.darkCardBg,
+              dialBackgroundColor: accent.darkContainer.withValues(alpha: 0.55),
+              dialHandColor: accent.darkPrimary,
+              hourMinuteColor: accent.darkContainer.withValues(alpha: 0.55),
+              hourMinuteTextColor: Colors.white,
+              entryModeIconColor: accent.darkPrimary,
+              dayPeriodColor: accent.darkPrimary.withValues(alpha: 0.18),
+              dayPeriodTextColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: accent.darkCardBorder),
+              ),
+            ),
+            tabBarTheme: TabBarThemeData(
+              labelColor: accent.darkPrimary,
+              indicatorColor: accent.darkPrimary,
+              unselectedLabelColor: const Color(0xFF94A3B8),
+            ),
+            listTileTheme: ListTileThemeData(
+              iconColor: accent.darkPrimary,
+              selectedColor: accent.darkPrimary,
+              selectedTileColor: accent.darkPrimary.withValues(alpha: 0.12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            dividerTheme: DividerThemeData(
+              color: accent.darkCardBorder,
+              thickness: 1,
+              space: 1,
+            ),
+            floatingActionButtonTheme: FloatingActionButtonThemeData(
+              backgroundColor: accent.darkPrimary,
+              foregroundColor: accent.darkScaffoldBg,
+            ),
+            snackBarTheme: SnackBarThemeData(
+              backgroundColor: accent.darkCardBg,
+              contentTextStyle: const TextStyle(color: Colors.white),
+              actionTextColor: accent.darkPrimary,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: accent.darkCardBorder),
+              ),
+            ),
             colorScheme: ColorScheme.dark(
               primary: accent.darkPrimary,
               secondary: accent.accentSample,

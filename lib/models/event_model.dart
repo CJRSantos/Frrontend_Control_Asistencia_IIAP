@@ -1,5 +1,18 @@
 // ignore_for_file: constant_identifier_names
 
+import 'package:flutter/foundation.dart';
+
+int? _parseInt(dynamic value) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '');
+}
+
+bool _parseBool(dynamic value) {
+  if (value is bool) return value;
+  final normalized = value?.toString().trim().toLowerCase();
+  return normalized == 'true' || normalized == '1' || normalized == 'yes';
+}
+
 enum EventType {
   CAPACITACION,
   REUNION,
@@ -98,20 +111,36 @@ class EventShift {
   });
 
   Map<String, dynamic> toJson() => {
-    'name': name,
-    'label': label,
-    'start_time': startTime,
-    'end_time': endTime,
-    'enabled': enabled,
-  };
+        'name': name,
+        'label': label,
+        'start_time': startTime,
+        'end_time': endTime,
+        'enabled': enabled,
+      };
 
   factory EventShift.fromJson(Map<String, dynamic> json) => EventShift(
-    name: json['name']?.toString() ?? '',
-    label: json['label']?.toString() ?? '',
-    startTime: json['start_time']?.toString() ?? json['startTime']?.toString() ?? '',
-    endTime: json['end_time']?.toString() ?? json['endTime']?.toString() ?? '',
-    enabled: json['enabled'] != false,
-  );
+        name: json['name']?.toString() ?? '',
+        label: json['label']?.toString() ?? '',
+        startTime: json['start_time']?.toString() ??
+            json['startTime']?.toString() ??
+            '',
+        endTime:
+            json['end_time']?.toString() ?? json['endTime']?.toString() ?? '',
+        enabled: json['enabled'] == null || _parseBool(json['enabled']),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EventShift &&
+          other.name == name &&
+          other.label == label &&
+          other.startTime == startTime &&
+          other.endTime == endTime &&
+          other.enabled == enabled;
+
+  @override
+  int get hashCode => Object.hash(name, label, startTime, endTime, enabled);
 }
 
 class EventAttendeeModel {
@@ -161,21 +190,36 @@ class EventAttendeeModel {
     return EventAttendeeModel(
       id: json['id']?.toString() ?? '',
       userId: json['user_id']?.toString() ?? json['userId']?.toString() ?? '',
-      userName: json['user_name']?.toString() ?? json['userName']?.toString() ?? 'Participante',
-      userEmail: json['user_email']?.toString() ?? json['userEmail']?.toString() ?? '',
-      userPosition: json['user_position']?.toString() ?? json['userPosition']?.toString(),
-      userDepartment: json['user_department']?.toString() ?? json['userDepartment']?.toString(),
-      documentNumber: json['document_number']?.toString() ?? json['documentNumber']?.toString() ?? json['dni']?.toString(),
-      phoneNumber: json['phone_number']?.toString() ?? json['phoneNumber']?.toString() ?? json['telefono']?.toString(),
+      userName: json['user_name']?.toString() ??
+          json['userName']?.toString() ??
+          'Participante',
+      userEmail:
+          json['user_email']?.toString() ?? json['userEmail']?.toString() ?? '',
+      userPosition:
+          json['user_position']?.toString() ?? json['userPosition']?.toString(),
+      userDepartment: json['user_department']?.toString() ??
+          json['userDepartment']?.toString(),
+      documentNumber: json['document_number']?.toString() ??
+          json['documentNumber']?.toString() ??
+          json['dni']?.toString(),
+      phoneNumber: json['phone_number']?.toString() ??
+          json['phoneNumber']?.toString() ??
+          json['telefono']?.toString(),
       gender: json['gender']?.toString() ?? json['sexo']?.toString(),
-      age: (json['age'] as num?)?.toInt() ?? (json['edad'] as num?)?.toInt(),
+      age: _parseInt(json['age']) ?? _parseInt(json['edad']),
       career: json['career']?.toString() ?? json['carrera']?.toString(),
-      institution: json['institution']?.toString() ?? json['institucion']?.toString() ?? json['user_department']?.toString(),
-      isExternal: json['is_external'] == true || json['isExternal'] == true,
+      institution: json['institution']?.toString() ??
+          json['institucion']?.toString() ??
+          json['user_department']?.toString(),
+      isExternal:
+          _parseBool(json['is_external']) || _parseBool(json['isExternal']),
       registeredAt: json['registered_at'] != null
-          ? (DateTime.tryParse(json['registered_at'].toString())?.toLocal() ?? DateTime.now())
+          ? (DateTime.tryParse(json['registered_at'].toString())?.toLocal() ??
+              DateTime.now())
           : (json['registeredAt'] != null
-              ? (DateTime.tryParse(json['registeredAt'].toString())?.toLocal() ?? DateTime.now())
+              ? (DateTime.tryParse(json['registeredAt'].toString())
+                      ?.toLocal() ??
+                  DateTime.now())
               : DateTime.now()),
       notes: json['notes']?.toString(),
       shift: json['shift']?.toString(),
@@ -183,8 +227,10 @@ class EventAttendeeModel {
           json['photoUrl']?.toString() ??
           json['user_photo']?.toString() ??
           json['avatar_url']?.toString(),
-      eventosPersonId: json['eventos_person_id']?.toString() ?? json['eventosPersonId']?.toString(),
-      eventosRegistrationId: json['eventos_registration_id']?.toString() ?? json['eventosRegistrationId']?.toString(),
+      eventosPersonId: json['eventos_person_id']?.toString() ??
+          json['eventosPersonId']?.toString(),
+      eventosRegistrationId: json['eventos_registration_id']?.toString() ??
+          json['eventosRegistrationId']?.toString(),
     );
   }
 
@@ -208,9 +254,57 @@ class EventAttendeeModel {
       'shift': shift,
       'photo_url': photoUrl,
       if (eventosPersonId != null) 'eventos_person_id': eventosPersonId,
-      if (eventosRegistrationId != null) 'eventos_registration_id': eventosRegistrationId,
+      if (eventosRegistrationId != null)
+        'eventos_registration_id': eventosRegistrationId,
     };
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EventAttendeeModel &&
+          other.id == id &&
+          other.userId == userId &&
+          other.userName == userName &&
+          other.userEmail == userEmail &&
+          other.userPosition == userPosition &&
+          other.userDepartment == userDepartment &&
+          other.documentNumber == documentNumber &&
+          other.phoneNumber == phoneNumber &&
+          other.gender == gender &&
+          other.age == age &&
+          other.career == career &&
+          other.institution == institution &&
+          other.isExternal == isExternal &&
+          other.registeredAt == registeredAt &&
+          other.notes == notes &&
+          other.shift == shift &&
+          other.photoUrl == photoUrl &&
+          other.eventosPersonId == eventosPersonId &&
+          other.eventosRegistrationId == eventosRegistrationId;
+
+  @override
+  int get hashCode => Object.hashAll([
+        id,
+        userId,
+        userName,
+        userEmail,
+        userPosition,
+        userDepartment,
+        documentNumber,
+        phoneNumber,
+        gender,
+        age,
+        career,
+        institution,
+        isExternal,
+        registeredAt,
+        notes,
+        shift,
+        photoUrl,
+        eventosPersonId,
+        eventosRegistrationId,
+      ]);
 }
 
 class EventModel {
@@ -266,7 +360,8 @@ class EventModel {
 
   /// Identifica si el evento fue creado por el Sistema de Eventos (espejo)
   bool get isEventosMirror =>
-      externalSource == 'EVENTOS' || (qrCode != null && qrCode!.startsWith('EVENTOS-'));
+      externalSource == 'EVENTOS' ||
+      (qrCode != null && qrCode!.startsWith('EVENTOS-'));
 
   /// Nombre legible del tipo de evento (prioriza tipo personalizado si existe)
   String get displayTypeName {
@@ -279,7 +374,10 @@ class EventModel {
   bool canUserManageEvent(String? userId, String? userRole) {
     if (userId == null) return false;
     final r = (userRole ?? '').toUpperCase();
-    if (r == 'SUPERADMIN' || r == 'ADMIN' || r == 'SUPERVISOR' || r == 'ADMIN_EVENTO') return true;
+    if (r == 'SUPERADMIN' ||
+        r == 'ADMIN' ||
+        r == 'SUPERVISOR' ||
+        r == 'ADMIN_EVENTO') return true;
     if (createdById == userId) return true;
     return managerIds.contains(userId);
   }
@@ -291,23 +389,34 @@ class EventModel {
         status != EventStatus.CANCELLED;
   }
 
-  bool isUserRegistered(String userId, {String? email, String? documentNumber, String? shift}) {
+  bool isUserRegistered(String userId,
+      {String? email, String? documentNumber, String? shift}) {
     final cleanId = userId.trim();
     final cleanEmail = email?.trim().toLowerCase();
     final cleanDoc = documentNumber?.trim();
     final cleanShift = shift?.trim().toLowerCase();
 
     return attendees.any((a) {
-      if (cleanShift != null && cleanShift.isNotEmpty && a.shift != null && a.shift!.isNotEmpty) {
+      if (cleanShift != null &&
+          cleanShift.isNotEmpty &&
+          a.shift != null &&
+          a.shift!.isNotEmpty) {
         if (a.shift!.trim().toLowerCase() != cleanShift) return false;
       }
       if (cleanId.isNotEmpty && a.userId.isNotEmpty && a.userId == cleanId) {
         return true;
       }
-      if (cleanDoc != null && cleanDoc.isNotEmpty && a.documentNumber != null && a.documentNumber!.isNotEmpty && a.documentNumber == cleanDoc) {
+      if (cleanDoc != null &&
+          cleanDoc.isNotEmpty &&
+          a.documentNumber != null &&
+          a.documentNumber!.isNotEmpty &&
+          a.documentNumber == cleanDoc) {
         return true;
       }
-      if (cleanEmail != null && cleanEmail.isNotEmpty && a.userEmail.isNotEmpty && a.userEmail.toLowerCase() == cleanEmail) {
+      if (cleanEmail != null &&
+          cleanEmail.isNotEmpty &&
+          a.userEmail.isNotEmpty &&
+          a.userEmail.toLowerCase() == cleanEmail) {
         return true;
       }
       return false;
@@ -319,7 +428,8 @@ class EventModel {
     final String uId = (user.id ?? '').toString();
     final String? uEmail = user.email?.toString();
     final String? uDoc = user.documentNumber?.toString();
-    return isUserRegistered(uId, email: uEmail, documentNumber: uDoc, shift: shift);
+    return isUserRegistered(uId,
+        email: uEmail, documentNumber: uDoc, shift: shift);
   }
 
   factory EventModel.fromJson(Map<String, dynamic> json) {
@@ -334,15 +444,19 @@ class EventModel {
     }
 
     var start = json['start_date'] != null
-        ? (DateTime.tryParse(json['start_date'].toString())?.toLocal() ?? DateTime.now())
+        ? (DateTime.tryParse(json['start_date'].toString())?.toLocal() ??
+            DateTime.now())
         : (json['startDate'] != null
-            ? (DateTime.tryParse(json['startDate'].toString())?.toLocal() ?? DateTime.now())
+            ? (DateTime.tryParse(json['startDate'].toString())?.toLocal() ??
+                DateTime.now())
             : DateTime.now());
 
     var end = json['end_date'] != null
-        ? (DateTime.tryParse(json['end_date'].toString())?.toLocal() ?? start.add(const Duration(hours: 1)))
+        ? (DateTime.tryParse(json['end_date'].toString())?.toLocal() ??
+            start.add(const Duration(hours: 1)))
         : (json['endDate'] != null
-            ? (DateTime.tryParse(json['endDate'].toString())?.toLocal() ?? start.add(const Duration(hours: 1)))
+            ? (DateTime.tryParse(json['endDate'].toString())?.toLocal() ??
+                start.add(const Duration(hours: 1)))
             : start.add(const Duration(hours: 1)));
 
     // Parse manager_ids (simple-array or list)
@@ -376,7 +490,8 @@ class EventModel {
           final eM = int.tryParse(eParts[1]);
           if (sH != null && sM != null && eH != null && eM != null) {
             start = DateTime(start.year, start.month, start.day, sH, sM);
-            final sameDayEnd = DateTime(start.year, start.month, start.day, eH, eM);
+            final sameDayEnd =
+                DateTime(start.year, start.month, start.day, eH, eM);
             if (end.difference(start).inHours <= 26 && eH >= sH) {
               end = sameDayEnd;
             } else {
@@ -389,9 +504,16 @@ class EventModel {
 
     final rawManagers = json['manager_ids'] ?? json['managerIds'];
     if (rawManagers is List) {
-      parsedManagerIds = rawManagers.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      parsedManagerIds = rawManagers
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     } else if (rawManagers is String && rawManagers.trim().isNotEmpty) {
-      parsedManagerIds = rawManagers.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      parsedManagerIds = rawManagers
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     }
 
     return EventModel(
@@ -402,24 +524,35 @@ class EventModel {
       startDate: start,
       endDate: end,
       type: EventType.fromString(json['type']?.toString()),
-      requiresAttendance: json['requires_attendance'] == true || json['requiresAttendance'] == true,
+      requiresAttendance: _parseBool(json['requires_attendance']) ||
+          _parseBool(json['requiresAttendance']),
       qrCode: json['qr_code']?.toString() ?? json['qrCode']?.toString(),
-      createdById: json['created_by_id']?.toString() ?? json['createdById']?.toString() ?? '',
-      createdByName: json['created_by_name']?.toString() ?? json['createdByName']?.toString() ?? 'Administrador',
-      createdByRole: json['created_by_role']?.toString() ?? json['createdByRole']?.toString() ?? 'ADMIN',
+      createdById: json['created_by_id']?.toString() ??
+          json['createdById']?.toString() ??
+          '',
+      createdByName: json['created_by_name']?.toString() ??
+          json['createdByName']?.toString() ??
+          'Administrador',
+      createdByRole: json['created_by_role']?.toString() ??
+          json['createdByRole']?.toString() ??
+          'ADMIN',
       createdAt: json['created_at'] != null
-          ? (DateTime.tryParse(json['created_at'].toString())?.toLocal() ?? DateTime.now())
+          ? (DateTime.tryParse(json['created_at'].toString())?.toLocal() ??
+              DateTime.now())
           : (json['createdAt'] != null
-              ? (DateTime.tryParse(json['createdAt'].toString())?.toLocal() ?? DateTime.now())
+              ? (DateTime.tryParse(json['createdAt'].toString())?.toLocal() ??
+                  DateTime.now())
               : DateTime.now()),
       status: EventStatus.fromString(json['status']?.toString()),
-      attendeesCount: (json['attendees_count'] as num?)?.toInt() ??
-          (json['attendeesCount'] as num?)?.toInt() ??
+      attendeesCount: _parseInt(json['attendees_count']) ??
+          _parseInt(json['attendeesCount']) ??
           attendeesList.length,
       attendees: attendeesList,
       managerIds: parsedManagerIds,
-      organizationalUnit: json['organizational_unit']?.toString() ?? json['organizationalUnit']?.toString(),
-      customType: json['custom_type']?.toString() ?? json['customType']?.toString(),
+      organizationalUnit: json['organizational_unit']?.toString() ??
+          json['organizationalUnit']?.toString(),
+      customType:
+          json['custom_type']?.toString() ?? json['customType']?.toString(),
       shifts: parsedShifts,
       imageUrl: json['image_url']?.toString() ??
           json['imageUrl']?.toString() ??
@@ -429,8 +562,10 @@ class EventModel {
           json['photo_url']?.toString() ??
           json['photoUrl']?.toString() ??
           json['banner_url']?.toString(),
-      externalSource: json['external_source']?.toString() ?? json['externalSource']?.toString(),
-      externalId: json['external_id']?.toString() ?? json['externalId']?.toString(),
+      externalSource: json['external_source']?.toString() ??
+          json['externalSource']?.toString(),
+      externalId:
+          json['external_id']?.toString() ?? json['externalId']?.toString(),
     );
   }
 
@@ -454,7 +589,8 @@ class EventModel {
       'attendees': attendees.map((a) => a.toJson()).toList(),
       'manager_ids': managerIds,
       'organizational_unit': organizationalUnit,
-      if (customType != null && customType!.isNotEmpty) 'custom_type': customType,
+      if (customType != null && customType!.isNotEmpty)
+        'custom_type': customType,
       'shifts': shifts.map((s) => s.toJson()).toList(),
       'image_url': imageUrl,
       if (externalSource != null) 'external_source': externalSource,
@@ -527,18 +663,26 @@ class EventModel {
         other.startDate == startDate &&
         other.endDate == endDate &&
         other.type == type &&
+        other.requiresAttendance == requiresAttendance &&
+        other.qrCode == qrCode &&
+        other.createdById == createdById &&
         other.customType == customType &&
         other.createdByName == createdByName &&
+        other.createdByRole == createdByRole &&
+        other.createdAt == createdAt &&
         other.status == status &&
         other.imageUrl == imageUrl &&
+        other.organizationalUnit == organizationalUnit &&
+        other.externalSource == externalSource &&
+        other.externalId == externalId &&
         other.attendeesCount == attendeesCount &&
-        other.attendees.length == attendees.length &&
-        other.managerIds.length == managerIds.length &&
-        other.shifts.length == shifts.length;
+        listEquals(other.attendees, attendees) &&
+        listEquals(other.managerIds, managerIds) &&
+        listEquals(other.shifts, shifts);
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
         id,
         title,
         description,
@@ -546,10 +690,21 @@ class EventModel {
         startDate,
         endDate,
         type,
+        requiresAttendance,
+        qrCode,
+        createdById,
+        createdByName,
+        createdByRole,
+        createdAt,
         status,
         imageUrl,
+        organizationalUnit,
+        customType,
+        externalSource,
+        externalId,
         attendeesCount,
-        attendees.length,
-        managerIds.length,
-      );
+        Object.hashAll(attendees),
+        Object.hashAll(managerIds),
+        Object.hashAll(shifts),
+      ]);
 }

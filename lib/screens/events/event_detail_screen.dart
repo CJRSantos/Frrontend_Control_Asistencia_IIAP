@@ -37,6 +37,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   bool _isLoading = false;
   Timer? _liveRefreshTimer;
   bool _isLiveRefreshing = false;
+  bool _eventEndUiRefreshed = false;
   List<Map<String, dynamic>> _assignedManagers = [];
   Uint8List? _memoizedImageBytes;
   String? _lastDecodedUrl;
@@ -71,6 +72,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     // Sondeo periódico equilibrado (6s) para reflejar en tiempo real participantes que escanean el QR sin sobrecargar I/O
     _liveRefreshTimer = Timer.periodic(const Duration(seconds: 6), (_) async {
       if (!mounted || _isLiveRefreshing) return;
+      if (!_eventEndUiRefreshed &&
+          !_currentEvent.endDate.isAfter(DateTime.now())) {
+        _eventEndUiRefreshed = true;
+        setState(() {});
+      }
       _isLiveRefreshing = true;
       try {
         final fresh = await EventService.getEventById(_currentEvent.id);
@@ -355,26 +361,29 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     return '${hour.toString().padLeft(2, '0')}:$minute $ampm';
   }
 
-  String _formatScheduleRange(DateTime start, DateTime end) {
-    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'];
-    final startDay = start.day.toString().padLeft(2, '0');
-    final startMonth = months[start.month - 1];
-    final startHour = start.hour % 12 == 0 ? 12 : start.hour % 12;
-    final startMin = start.minute.toString().padLeft(2, '0');
-    final startAmpm = start.hour >= 12 ? 'p. m.' : 'a. m.';
+  String _formatInfoDateRange(DateTime start, DateTime end) {
+    const months = [
+      'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+      'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+    ];
+    String dateLabel(DateTime date) =>
+        '${date.day.toString().padLeft(2, '0')} ${months[date.month - 1]} ${date.year}';
 
-    final endDay = end.day.toString().padLeft(2, '0');
-    final endMonth = months[end.month - 1];
-    final endHour = end.hour % 12 == 0 ? 12 : end.hour % 12;
-    final endMin = end.minute.toString().padLeft(2, '0');
-    final endAmpm = end.hour >= 12 ? 'p. m.' : 'a. m.';
-
-    final isSameDay = start.year == end.year && start.month == end.month && start.day == end.day;
-    if (isSameDay) {
-      return '$startDay $startMonth ${start.year} • ${startHour.toString().padLeft(2, '0')}:$startMin $startAmpm — ${endHour.toString().padLeft(2, '0')}:$endMin $endAmpm';
-    } else {
-      return '$startDay $startMonth, ${startHour.toString().padLeft(2, '0')}:$startMin $startAmpm → $endDay $endMonth ${end.year}, ${endHour.toString().padLeft(2, '0')}:$endMin $endAmpm';
+    if (start.year == end.year && start.month == end.month && start.day == end.day) {
+      return dateLabel(start);
     }
+    return '${dateLabel(start)} - ${dateLabel(end)}';
+  }
+
+  String _formatInfoTimeRange(DateTime start, DateTime end) {
+    String timeLabel(DateTime date) {
+      final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+      final minute = date.minute.toString().padLeft(2, '0');
+      final period = date.hour >= 12 ? 'p. m.' : 'a. m.';
+      return '${hour.toString().padLeft(2, '0')}:$minute $period';
+    }
+
+    return '${timeLabel(start)} - ${timeLabel(end)} (Hora Perú)';
   }
 
   String _formatOrganizerRole(String role) {
@@ -639,20 +648,22 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     required Color iconBgColor,
     required String label,
     required String value,
+    String? secondaryValue,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
-          padding: const EdgeInsets.all(8),
+          width: 28,
+          height: 28,
           decoration: BoxDecoration(
-            color: iconBgColor.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(10),
+            color: iconBgColor.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: 18, color: iconBgColor),
+          child: Icon(icon, size: 16, color: iconBgColor),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -660,21 +671,36 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 10,
                   fontWeight: FontWeight.bold,
-                  letterSpacing: 0.5,
-                  color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                  letterSpacing: 0.25,
+                  color: isDark
+                      ? const Color(0xFF82968A)
+                      : const Color(0xFF708078),
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               Text(
                 value,
                 style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
               ),
+              if (secondaryValue != null && secondaryValue.isNotEmpty) ...[
+                const SizedBox(height: 1),
+                Text(
+                  secondaryValue,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? const Color(0xFF8FA398)
+                        : const Color(0xFF64748B),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1126,6 +1152,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         final canProjectQr = currentUser?.canManageEvents == true || isSuperAdmin || isAdmin || isAssignedManager;
         final isAlreadyRegistered = currentUser != null && _currentEvent.isUserModelRegistered(currentUser);
         final canScanAttendance = !isAlreadyRegistered;
+        final hasEventEnded = _currentEvent.status == EventStatus.CANCELLED ||
+            _currentEvent.status == EventStatus.COMPLETED ||
+            !_currentEvent.endDate.isAfter(DateTime.now());
 
         final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
         const mintGreen = Color(0xFF34D399);
@@ -1246,146 +1275,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                 ),
                               ),
                             ),
-                            // Indicador visual flotante de "Ver imagen / pantalla completa"
-                            Positioned(
-                              right: 12,
-                              bottom: 26,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.72),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.fullscreen_rounded, color: Colors.white, size: 16),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Ver imagen',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),
                     ),
                   ],
 
-                  // 1. FILA DE BADGES SUPERIORES
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (_currentEvent.isEventosMirror) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF6366F1).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFF6366F1).withValues(alpha: 0.5)),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.sync_rounded, size: 12, color: Color(0xFF818CF8)),
-                              SizedBox(width: 5),
-                              Text(
-                                'Sistema de Eventos',
-                                style: TextStyle(
-                                  color: Color(0xFF818CF8),
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      // Badge de Tipo de Evento
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF064E3B).withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.5)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: const BoxDecoration(
-                                color: mintGreen,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _currentEvent.displayTypeName,
-                              style: const TextStyle(
-                                color: mintGreen,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Badge de Estado del Evento
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Text(
-                          _currentEvent.status.displayName,
-                          style: TextStyle(
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-
-                      // Badge Oficial IIAP
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF064E3B).withValues(alpha: 0.35),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFF059669).withValues(alpha: 0.45)),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.verified_outlined, color: mintGreen, size: 14),
-                            SizedBox(width: 5),
-                            Text(
-                              'Oficial IIAP',
-                              style: TextStyle(
-                                color: mintGreen,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
                   const SizedBox(height: 14),
 
                   // 2. TÍTULO DEL EVENTO
@@ -1401,50 +1296,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ),
                   const SizedBox(height: 8),
 
-                  // 3. SUBTÍTULO (Asistentes Registrados • Ubicación)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.people_outline_rounded, size: 15, color: mintGreen),
-                          const SizedBox(width: 5),
-                          Text(
-                            '${_currentEvent.attendees.length >= _currentEvent.attendeesCount ? _currentEvent.attendees.length : _currentEvent.attendeesCount} Asistentes registrados',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: mintGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_currentEvent.location.isNotEmpty) ...[
-                        const Text(
-                          '•',
-                          style: TextStyle(fontSize: 14, color: Color(0xFF64748B), fontWeight: FontWeight.bold),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF94A3B8)),
-                            const SizedBox(width: 4),
-                            Text(
-                              _currentEvent.location,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
                   const SizedBox(height: 16),
 
                   // BARRA DE NAVEGACIÓN DE PESTAÑAS (TABS - Adaptativas según rol)
@@ -1486,11 +1337,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     // PESTAÑA 0: Info & Temario
                     // Tarjeta 1: Fechas, Ubicación y Organizador
                     Container(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: cardBorder),
+                        color: isDark ? const Color(0xFF081B12) : cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF19472B)
+                              : const Color(0xFFBBF7D0),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1499,27 +1354,26 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                             icon: Icons.calendar_today_rounded,
                             iconBgColor: const Color(0xFF10B981),
                             label: 'FECHA Y HORARIO',
-                            value: _formatScheduleRange(_currentEvent.startDate, _currentEvent.endDate),
+                            value: _formatInfoDateRange(
+                                _currentEvent.startDate, _currentEvent.endDate),
+                            secondaryValue: _formatInfoTimeRange(
+                                _currentEvent.startDate, _currentEvent.endDate),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
                           _buildInfoItem(
                             icon: Icons.location_on_outlined,
-                            iconBgColor: const Color(0xFF0284C7),
+                            iconBgColor: const Color(0xFF10B981),
                             label: 'UBICACIÓN',
                             value: _currentEvent.location,
                           ),
                           if (_currentEvent.createdByName.isNotEmpty) ...[
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 12),
                             _buildInfoItem(
                               icon: Icons.person_outline_rounded,
                               iconBgColor: const Color(0xFFF59E0B),
                               label: 'ORGANIZADOR',
                               value: '${_currentEvent.createdByName} (${_formatOrganizerRole(_currentEvent.createdByRole)})',
                             ),
-                          ],
-                          if (_currentEvent.shifts.where((s) => s.enabled).isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            _buildShiftsInfoRow(context, _currentEvent.shifts.where((s) => s.enabled).toList()),
                           ],
                         ],
                       ),
@@ -1770,6 +1624,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       ),
       bottomNavigationBar: (canScanAttendance &&
               !isAlreadyRegistered &&
+              !hasEventEnded &&
               _currentEvent.requiresAttendance &&
               _currentEvent.status != EventStatus.CANCELLED)
           ? SafeArea(
@@ -1806,71 +1661,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       },
     );
   }
-
-    Widget _buildShiftsInfoRow(BuildContext context, List<EventShift> shifts) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.schedule_rounded, size: 18, color: ThemeService.primaryColor(context)),
-            const SizedBox(width: 8),
-            Text(
-              'Turnos Programados',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: shifts.map((s) {
-            final color = s.name == 'manana'
-                ? const Color(0xFFF59E0B)
-                : s.name == 'tarde'
-                    ? const Color(0xFFF97316)
-                    : const Color(0xFF6366F1);
-            final icon = s.name == 'manana'
-                ? Icons.wb_sunny_rounded
-                : s.name == 'tarde'
-                    ? Icons.wb_twilight_rounded
-                    : Icons.nights_stay_rounded;
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: color.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 13, color: color),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${s.label} (${s.startTime} - ${s.endTime})',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: color,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
 
   Widget _buildQrOptionCard({
     required BuildContext context,

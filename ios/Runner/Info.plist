@@ -66,9 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!-- Permisos para Cámara (Escáner QR y Reconocimiento Facial) -->
+	<!-- Permiso de cámara para escanear códigos QR -->
 	<key>NSCameraUsageDescription</key>
-	<string>Se requiere acceso a la cámara para el escaneo de código QR y la verificación biométrica de asistencia mediante reconocimiento facial.</string>
+	<string>Se requiere acceso a la cámara para escanear códigos QR de asistencia.</string>
 
 	<!-- Permisos para Geolocalización (Geolocator) -->
 	<key>NSLocationWhenInUseUsageDescription</key>
@@ -79,10 +79,6 @@
 	<!-- Permisos para Galería de Fotos (Image Picker) -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Se requiere acceso a la galería para personalizar tu foto de perfil o fondos de pantalla.</string>
-
-	<!-- Permisos para Biometría / Face ID (Local Auth) -->
-	<key>NSFaceIDUsageDescription</key>
-	<string>Se requiere autenticación biométrica para verificar tu identidad de forma segura.</string>
 
 	<!-- Configuración de red para servicios locales y servidores institucionales (HTTP / Wi-Fi) -->
 	<key>NSAppTransportSecurity</key>

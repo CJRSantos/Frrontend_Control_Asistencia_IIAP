@@ -1,5 +1,6 @@
 import '../../widgets/event_image_widget.dart';
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../models/attendance_model.dart';
@@ -21,7 +22,6 @@ import '../events/event_qr_display_screen.dart';
 import '../events/events_list_screen.dart';
 import '../qr/qr_display_screen.dart';
 import '../qr/qr_scanner_screen.dart';
-import '../attendance/facial_attendance_screen.dart';
 import '../notifications_settings_screen.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_cached_avatar.dart';
@@ -50,7 +50,6 @@ class DashboardTab extends StatefulWidget {
 
 class _DashboardTabState extends State<DashboardTab> {
   List<AttendanceModel> _todayRecords = [];
-  List<AttendanceModel> _allRecords = [];
   Timer? _realtimeTimer;
   bool _isRealtimeSyncing = false;
 
@@ -84,11 +83,9 @@ class _DashboardTabState extends State<DashboardTab> {
 
   Future<void> _loadInitialData() async {
     final cachedToday = AttendanceService.getCachedTodayRecords();
-    final cachedAll = AttendanceService.getCachedAllRecords();
-    if (mounted && (cachedToday.isNotEmpty || cachedAll.isNotEmpty)) {
+    if (mounted && cachedToday.isNotEmpty) {
       setState(() {
         _todayRecords = cachedToday;
-        _allRecords = cachedAll;
       });
     }
 
@@ -113,17 +110,6 @@ class _DashboardTabState extends State<DashboardTab> {
       }
     } catch (_) {}
 
-    try {
-      final user = StorageService.currentUser;
-      if (user != null && user.canManageAttendanceQr) {
-        final all = await AttendanceService.getAllRecords();
-        if (mounted && _areRecordsDifferent(_allRecords, all)) {
-          setState(() {
-            _allRecords = all;
-          });
-        }
-      }
-    } catch (_) {}
   }
 
   Future<void> _refreshAll() async {
@@ -350,7 +336,7 @@ class _DashboardTabState extends State<DashboardTab> {
                       icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
                       label: const Text(
                         'Crear Nuevo Evento Ahora',
-                        style: TextStyle(
+                          style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.3,
@@ -705,64 +691,6 @@ class _DashboardTabState extends State<DashboardTab> {
     }
   }
 
-  Future<void> _handleReconocimientoFacial(BuildContext ctx) async {
-    final user = StorageService.currentUser;
-    if (user != null && !user.canUseFacialRecognition) {
-      showDialog(
-        context: ctx,
-        builder: (dialogCtx) => AlertDialog(
-          backgroundColor: _cardBg(ctx),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          icon: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(
-              color: Color(0xFFFEF3C7),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.shield_outlined, color: Color(0xFFD97706), size: 36),
-          ),
-          title: const Text(
-            'Acceso Restringido',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Colors.white),
-          ),
-          content: const Text(
-            'El Control Biométrico Facial está reservado exclusivamente para los roles autorizados (Administradores y Supervisores).',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFFCBD5E1)),
-          ),
-          actions: [
-            Center(
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF10B981),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: const Text('Entendido', style: TextStyle(color: Colors.white)),
-              ),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    final token = await StorageService.getToken();
-    if (!ctx.mounted) return;
-    final res = await Navigator.of(ctx).push(
-      MaterialPageRoute(
-        builder: (_) => FacialAttendanceScreen(
-          jwtToken: token ?? '',
-          backendBaseUrl: ApiConfig.baseUrl,
-        ),
-      ),
-    );
-    if (res == true && mounted) {
-      await _fetchAttendanceData();
-      await EventService.getEvents();
-    }
-  }
-
   String _formatTime(DateTime dt) {
     final hour = dt.hour;
     final minute = dt.minute;
@@ -775,18 +703,6 @@ class _DashboardTabState extends State<DashboardTab> {
 
   bool get _isAfternoonShift {
     return DateTime.now().hour >= 13;
-  }
-
-  String get _currentShiftCuadrillaTitle {
-    return _isAfternoonShift
-        ? 'SUPERVISIÓN CUADRILLA • TARDE'
-        : 'SUPERVISIÓN CUADRILLA • MAÑANA';
-  }
-
-  String get _currentShiftBadgeText {
-    return _isAfternoonShift
-        ? 'Turno Tarde: 13:00 - 21:00'
-        : 'Turno Mañana: 07:30 - 16:30';
   }
 
   String _getCurrentShiftLabel() {
@@ -936,26 +852,36 @@ class _DashboardTabState extends State<DashboardTab> {
         const SizedBox(height: 18),
 
         // 2. Tarjeta Bienvenida: Diseño Stitch Moderno (Avatar Azul con Punto Verde + BIENVENIDO + Hola, Jhon)
-        Container(
+        _buildPremiumCard(
+          context: context,
+          borderRadius: 24,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          decoration: BoxDecoration(
-            color: _cardBg(context),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: _cardBorder(context), width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.25),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
           child: Row(
             children: [
               // Avatar Squircle Azul con inicial y punto verde indicador
               Stack(
                 clipBehavior: Clip.none,
                 children: [
+                  Positioned(
+                    left: -10,
+                    top: -10,
+                    child: Container(
+                      width: 78,
+                      height: 78,
+                      decoration: const BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [Color(0x1710B981), Color(0x0010B981)],
+                        ),
+                      ),
+                    ),
+                  ),
                   Container(
                     width: 58,
                     height: 58,
@@ -1000,21 +926,21 @@ class _DashboardTabState extends State<DashboardTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'BIENVENIDO',
-                      style: TextStyle(
-                        color: Color(0xFF10B981),
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.4,
+                    Text(
+                      user.role == UserRole.ADMIN_EVENTO ? 'ADMIN EVENTO / UO' : 'GESTOR EVENTO / UO',
+                      style: const TextStyle(
+                        color: Color(0xFF34D399),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
                       'Hola, $firstName',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 23,
+                        fontSize: 20,
                         fontWeight: FontWeight.w900,
                         letterSpacing: -0.2,
                       ),
@@ -1043,176 +969,22 @@ class _DashboardTabState extends State<DashboardTab> {
 
         const SizedBox(height: 14),
 
-        // Hero Card 1: Generar QR de Evento
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: _cardBg(context),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _cardBorder(context), width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F2D24),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF176044)),
-                ),
-                child: const Icon(
-                  Icons.qr_code_2_rounded,
-                  color: Color(0xFF10B981),
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Generar QR de Evento',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.2,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Crea el código QR para que los participantes registren su asistencia.',
-                style: TextStyle(
-                  color: Color(0xFF8FA3AF),
-                  fontSize: 12.5,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: const Color(0xFF091417),
-                    elevation: 3,
-                    shadowColor: const Color(0xFF10B981).withValues(alpha: 0.35),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  onPressed: () => _handleGenerarQrEvento(context, featuredEvent),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Icon(Icons.qr_code_rounded, size: 20, color: Color(0xFF091417)),
-                      Text(
-                        'Generar QR',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          color: Color(0xFF091417),
-                        ),
-                      ),
-                      Icon(Icons.arrow_forward_rounded, size: 20, color: Color(0xFF091417)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        _buildStyledActionCard(
+          context: context,
+          icon: Icons.qr_code_2_rounded,
+          accentColor: const Color(0xFF10B981),
+          title: 'Generar QR de Evento',
+          subtitle: 'Crea el QR para que los participantes registren su asistencia.',
+          onTap: () => _handleGenerarQrEvento(context, featuredEvent),
         ),
-
-        const SizedBox(height: 14),
-
-        // Hero Card 2: Escanear QR Asistente
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: _cardBg(context),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _cardBorder(context), width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0D2530),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF15485E)),
-                ),
-                child: const Icon(
-                  Icons.qr_code_scanner_rounded,
-                  color: Color(0xFF38BDF8),
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Escanear QR Asistente',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.2,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Escanea el código QR del asistente para validar su ingreso al evento.',
-                style: TextStyle(
-                  color: Color(0xFF8FA3AF),
-                  fontSize: 12.5,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF38BDF8),
-                    foregroundColor: const Color(0xFF091417),
-                    elevation: 3,
-                    shadowColor: const Color(0xFF38BDF8).withValues(alpha: 0.35),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  onPressed: () => _handleEscanearQr(context),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Icon(Icons.camera_alt_outlined, size: 20, color: Color(0xFF091417)),
-                      Text(
-                        'Escanear',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          color: Color(0xFF091417),
-                        ),
-                      ),
-                      Icon(Icons.arrow_forward_rounded, size: 20, color: Color(0xFF091417)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        const SizedBox(height: 12),
+        _buildStyledActionCard(
+          context: context,
+          icon: Icons.qr_code_scanner_rounded,
+          accentColor: const Color(0xFF06B6D4),
+          title: 'Escanear QR Asistente',
+          subtitle: 'Escanea el QR del asistente para validar su ingreso al evento.',
+          onTap: () => _handleEscanearQr(context),
         ),
 
         const SizedBox(height: 24),
@@ -1257,85 +1029,20 @@ class _DashboardTabState extends State<DashboardTab> {
         const SizedBox(height: 18),
 
         // 2. Tarjeta Bienvenida Gestor: [ 🏢 GESTOR EVENTO / UO ] [ ● Sincronizado ]
-        Container(
+        _buildPremiumCard(
+          context: context,
+          borderRadius: 22,
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: _cardBg(context),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _cardBorder(context), width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.3),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.3),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Fila Superior de Badges
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0C2621),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFF0D5E4D)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.business_rounded, color: Color(0xFF34D399), size: 13),
-                        const SizedBox(width: 5),
-                        Text(
-                          user.role == UserRole.ADMIN_EVENTO
-                              ? 'ADMIN EVENTO / UO'
-                              : 'GESTOR EVENTO / UO',
-                          style: const TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF34D399),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF09291E),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFF135A40)),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.circle, color: Color(0xFF10B981), size: 6.5),
-                        SizedBox(width: 5),
-                        Text(
-                          'Sincronizado',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF34D399),
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 14),
-
               // Contenido: Squircle con Foto + Hola, Christopher + Botón Swap
               Row(
                 children: [
@@ -1345,6 +1052,19 @@ class _DashboardTabState extends State<DashboardTab> {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
+                        Positioned(
+                          left: -10,
+                          top: -10,
+                          child: Container(
+                            width: 76,
+                            height: 76,
+                            decoration: const BoxDecoration(
+                              gradient: RadialGradient(
+                                colors: [Color(0x1710B981), Color(0x0010B981)],
+                              ),
+                            ),
+                          ),
+                        ),
                         Container(
                           width: 56,
                           height: 56,
@@ -1385,25 +1105,56 @@ class _DashboardTabState extends State<DashboardTab> {
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Hola, $firstName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 19,
+                            fontSize: 18,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -0.3,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0C2621),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: const Color(0xFF0D5E4D)),
+                                ),
+                                child: Text(
+                                  user.role == UserRole.ADMIN_EVENTO ? 'ADMIN EVENTO / UO' : 'GESTOR EVENTO / UO',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Color(0xFF34D399)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Icon(Icons.circle, color: Color(0xFF10B981), size: 6),
+                            const SizedBox(width: 4),
+                            const Text(
+                              'Sincronizado',
+                              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: Color(0xFF34D399)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
                         Text(
-                          user.role == UserRole.ADMIN_EVENTO
-                              ? 'Admin de Eventos • UO'
-                              : 'Gestor de Eventos • UO',
+                          uoTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 12,
+                            color: Color(0xFF9CA3AF),
+                            fontSize: 10.5,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -1413,34 +1164,6 @@ class _DashboardTabState extends State<DashboardTab> {
                 ],
               ),
 
-              const SizedBox(height: 14),
-
-              // Sub-tarjeta Unidad Organizativa: 🏢 Dir. General • TI & Innovación Digital
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0E1A1E),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF1B2E36)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.corporate_fare_rounded, size: 15, color: Color(0xFF34D399)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        uoTitle,
-                        style: const TextStyle(
-                          color: Color(0xFFCBD5E1),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -1460,126 +1183,22 @@ class _DashboardTabState extends State<DashboardTab> {
 
         const SizedBox(height: 12),
 
-        // Tarjeta Generar QR de Evento
-        InkWell(
+        _buildStyledActionCard(
+          context: context,
+          icon: Icons.qr_code_2_rounded,
+          accentColor: const Color(0xFF10B981),
+          title: 'Generar QR de Evento',
+          subtitle: 'Proyecta el código QR oficial del evento.',
           onTap: () => _handleGenerarQrEvento(context, featuredEvent),
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _cardBg(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _cardBorder(context), width: 1.2),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F2D24),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF176044)),
-                  ),
-                  child: const Icon(
-                    Icons.qr_code_2_rounded,
-                    color: Color(0xFF10B981),
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Generar QR de Evento',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Proyecta el código QR oficial del evento',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: Color(0xFF8FA3AF),
-                          height: 1.3,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B), size: 22),
-              ],
-            ),
-          ),
         ),
-
-        const SizedBox(height: 10),
-
-        // Tarjeta Escanear QR de Asistencia
-        InkWell(
+        const SizedBox(height: 12),
+        _buildStyledActionCard(
+          context: context,
+          icon: Icons.camera_alt_rounded,
+          accentColor: const Color(0xFF06B6D4),
+          title: 'Escanear QR de Asistencia',
+          subtitle: 'Escanea los QR de los participantes.',
           onTap: () => _handleEscanearQr(context),
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _cardBg(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _cardBorder(context), width: 1.2),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0D2530),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF15485E)),
-                  ),
-                  child: const Icon(
-                    Icons.camera_alt_rounded,
-                    color: Color(0xFF38BDF8),
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Escanear QR de Asistencia',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Escanea códigos QR de participantes',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: Color(0xFF8FA3AF),
-                          height: 1.3,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B), size: 22),
-              ],
-            ),
-          ),
         ),
 
         const SizedBox(height: 22),
@@ -1981,32 +1600,6 @@ class _DashboardTabState extends State<DashboardTab> {
     UserModel user,
     List<EventModel> events,
   ) {
-    final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-    final todayRecs = _allRecords.where((r) {
-      final dt = r.timestamp.toIso8601String();
-      return dt.startsWith(todayStr) || r.workDate == todayStr;
-    }).toList();
-
-    final uniqueUserIds = todayRecs.map((r) => r.userId).toSet();
-    final presentesCount = uniqueUserIds.length;
-    final totalAsignados = uniqueUserIds.length;
-
-    final onTimeUserIds = todayRecs
-        .where((r) => r.status == AttendanceStatus.ON_TIME)
-        .map((r) => r.userId)
-        .toSet();
-    final puntualesCount = onTimeUserIds.length;
-    final puntualidadPercent = presentesCount > 0
-        ? ((puntualesCount / presentesCount) * 100).round()
-        : 100;
-
-    final lateUserIds = todayRecs
-        .where((r) => r.status == AttendanceStatus.LATE)
-        .map((r) => r.userId)
-        .toSet();
-    final alertasCount = lateUserIds.length;
-    final tardanzasStr = '$alertasCount tard. / 0 faltas';
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2014,15 +1607,6 @@ class _DashboardTabState extends State<DashboardTab> {
         const SizedBox(height: 18),
         _buildSupervisorWelcomeCard(context, user),
         const SizedBox(height: 20),
-        _buildSupervisorCuadrillaSection(
-          context,
-          presentesCount: presentesCount,
-          totalAsignados: totalAsignados,
-          puntualidadPercent: puntualidadPercent,
-          puntualesCount: puntualesCount,
-          alertasCount: alertasCount,
-          tardanzasStr: tardanzasStr,
-        ),
         const SizedBox(height: 22),
         _buildSupervisorAttendanceActions(context, user),
         const SizedBox(height: 28),
@@ -2081,60 +1665,22 @@ _buildCircularMuteBell(context),
   Widget _buildSupervisorWelcomeCard(BuildContext context, UserModel user) {
     final nameParts = user.fullName.trim().split(RegExp(r'\s+'));
     final firstName = nameParts.isNotEmpty ? nameParts.first : 'Supervisor';
-    final sede = user.area.isNotEmpty
-        ? user.area
-        : (user.department?.isNotEmpty == true ? user.department! : 'Sede Loreto');
+    final themeAccent = ThemeService.primaryColor(context);
 
-    return Container(
+    return _buildPremiumCard(
+      context: context,
+      borderRadius: 22,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _cardBg(context),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _cardBorder(context), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.3),
+          blurRadius: 14,
+          offset: const Offset(0, 5),
+        ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF281C08),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFF854D0E)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.shield_outlined, color: Color(0xFFFBBF24), size: 13),
-                    const SizedBox(width: 5),
-                    Text(
-                      user.isAdmin ? 'ADMINISTRADOR' : 'SUPERVISOR',
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFFBBF24),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           Row(
             children: [
               InkWell(
@@ -2143,13 +1689,29 @@ _buildCircularMuteBell(context),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
+                    Positioned(
+                      left: -10,
+                      top: -10,
+                      child: Container(
+                        width: 74,
+                        height: 74,
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            colors: [
+                              themeAccent.withValues(alpha: 0.09),
+                              themeAccent.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                     Container(
                       width: 54,
                       height: 54,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0B2920),
+                        color: ThemeService.cardBg(context),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF176044), width: 1.2),
+                        border: Border.all(color: ThemeService.cardBorder(context), width: 1.2),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(15),
@@ -2160,10 +1722,10 @@ _buildCircularMuteBell(context),
                                 size: 54,
                                 borderRadius: BorderRadius.circular(15),
                               )
-                            : const Center(
+                            : Center(
                                 child: Icon(
                                   Icons.av_timer_rounded,
-                                  color: Color(0xFF34D399),
+                                  color: themeAccent,
                                   size: 28,
                                 ),
                               ),
@@ -2176,7 +1738,7 @@ _buildCircularMuteBell(context),
                         width: 9,
                         height: 9,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF10B981),
+                          color: themeAccent,
                           shape: BoxShape.circle,
                           border: Border.all(color: _cardBg(context), width: 1.8),
                         ),
@@ -2188,10 +1750,13 @@ _buildCircularMuteBell(context),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Hola, $firstName',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
@@ -2199,30 +1764,8 @@ _buildCircularMuteBell(context),
                         letterSpacing: -0.2,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Supervisor de Turno • $sede',
-                      style: const TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
                     const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(Icons.circle, color: Color(0xFF10B981), size: 5.5),
-                        const SizedBox(width: 5),
-                        Text(
-                          _currentShiftBadgeText,
-                          style: const TextStyle(
-                            color: Color(0xFF10B981),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
+                    _buildSupervisorRoleBadge(context, user),
                   ],
                 ),
               ),
@@ -2233,159 +1776,231 @@ _buildCircularMuteBell(context),
     );
   }
 
-  Widget _buildSupervisorCuadrillaSection(
-    BuildContext context, {
-    required int presentesCount,
-    required int totalAsignados,
-    required int puntualidadPercent,
-    required int puntualesCount,
-    required int alertasCount,
-    required String tardanzasStr,
+  Widget _buildSupervisorRoleBadge(BuildContext context, UserModel user) {
+    final accentColor = ThemeService.primaryColor(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: ThemeService.containerColor(context).withValues(alpha: 0.32),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: accentColor.withValues(alpha: 0.48)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.shield_outlined, color: accentColor, size: 13),
+          const SizedBox(width: 5),
+          Text(
+            user.isAdmin ? 'ADMINISTRADOR' : 'SUPERVISOR',
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w900,
+              color: accentColor,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPremiumCard({
+    required BuildContext context,
+    required double borderRadius,
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(16),
+    List<BoxShadow> boxShadow = const [],
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final accentColor = ThemeService.primaryColor(context);
+    final cardColor = ThemeService.cardBg(context);
+    final borderColor = ThemeService.cardBorder(context);
+    return Container(
+      padding: const EdgeInsets.all(1),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(Colors.white, accentColor, 0.3)!.withValues(alpha: 0.16),
+            Color.lerp(borderColor, accentColor, 0.35)!.withValues(alpha: 0.20),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(borderRadius),
+        boxShadow: boxShadow,
+      ),
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.lerp(cardColor, accentColor, 0.16)!,
+              Color.lerp(cardColor, Colors.black, 0.12)!,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(borderRadius - 1),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildAmbientActionIcon({
+    required IconData icon,
+    required Color accentColor,
+  }) {
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Text(
-                _currentShiftCuadrillaTitle,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFFCBD5E1),
-                  letterSpacing: 0.2,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        Positioned(
+          left: -13,
+          top: -13,
+          child: Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: [
+                  accentColor.withValues(alpha: 0.09),
+                  accentColor.withValues(alpha: 0),
+                ],
               ),
             ),
-            const SizedBox(width: 8),
-            const Row(
-              mainAxisSize: MainAxisSize.min,
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: accentColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: accentColor.withValues(alpha: 0.35)),
+          ),
+          child: Icon(icon, color: accentColor, size: 26),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStyledActionCard({
+    required BuildContext context,
+    required IconData icon,
+    required Color accentColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    double height = 170,
+    IconData? watermarkIcon,
+  }) {
+    final themeAccent = ThemeService.primaryColor(context);
+    final resolvedAccentColor = Color.lerp(accentColor, themeAccent, 0.55)!;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: SizedBox(
+        height: height,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: _buildPremiumCard(
+            context: context,
+            borderRadius: 20,
+            child: Stack(
               children: [
-                Icon(Icons.circle, color: Color(0xFF10B981), size: 6),
-                SizedBox(width: 5),
-                Text(
-                  'En tiempo real',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF10B981),
+                if (watermarkIcon != null)
+                  Positioned(
+                    right: -28,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (bounds) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Colors.white, Colors.transparent],
+                          stops: [0, 0.24, 1],
+                        ).createShader(bounds),
+                        child: Transform.rotate(
+                          angle: -0.21,
+                          child: Icon(
+                            watermarkIcon,
+                            size: 154,
+                            color: Colors.white.withValues(alpha: 0.11),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
+                Positioned(
+                  left: 90,
+                  right: 0,
+                  bottom: -90,
+                  child: IgnorePointer(
+                    child: Container(
+                      height: 170,
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [
+                            resolvedAccentColor.withValues(alpha: 0.08),
+                            resolvedAccentColor.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _buildAmbientActionIcon(icon: icon, accentColor: resolvedAccentColor),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFF9FAFB),
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 190),
+                            child: Text(
+                              subtitle,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF9CA3AF),
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _AccentArrowButton(
+                      accentColor: resolvedAccentColor,
+                      semanticLabel: title,
+                      onPressed: onTap,
+                      circular: watermarkIcon != null,
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                decoration: BoxDecoration(
-                  color: _cardBg(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _cardBorder(context)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Presentes', style: TextStyle(fontSize: 11, color: Color(0xFF8FA3AF), fontWeight: FontWeight.w600)),
-                        Icon(Icons.people_alt_rounded, size: 14, color: Color(0xFF8FA3AF)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '$presentesCount',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text('de $totalAsignados asignados', style: const TextStyle(fontSize: 9.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500), maxLines: 1),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                decoration: BoxDecoration(
-                  color: _cardBg(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _cardBorder(context)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('A Tiempo', style: TextStyle(fontSize: 11, color: Color(0xFF8FA3AF), fontWeight: FontWeight.w600)),
-                        Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF10B981)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '$puntualidadPercent%',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF34D399)),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text('$puntualesCount puntuales', style: const TextStyle(fontSize: 9.5, color: Color(0xFF10B981), fontWeight: FontWeight.w600), maxLines: 1),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                decoration: BoxDecoration(
-                  color: _cardBg(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _cardBorder(context)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Alertas', style: TextStyle(fontSize: 11, color: Color(0xFF8FA3AF), fontWeight: FontWeight.w600)),
-                        Icon(Icons.access_time_filled_rounded, size: 14, color: Color(0xFFF59E0B)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      alertasCount < 10 ? '0$alertasCount' : '$alertasCount',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFF59E0B)),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(tardanzasStr, style: const TextStyle(fontSize: 9.5, color: Color(0xFFFBBF24), fontWeight: FontWeight.w600), maxLines: 1),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
+      ),
     );
   }
 
@@ -2397,141 +2012,25 @@ _buildCircularMuteBell(context),
           'Control de Asistencia',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.2),
         ),
-        const SizedBox(height: 12),
-        InkWell(
+        _buildStyledActionCard(
+          context: context,
+          icon: Icons.grid_view_rounded,
+          accentColor: const Color(0xFF10B981),
+          title: 'Generar QR de Turno',
+          subtitle: 'Proyecta el QR oficial del evento.',
+          height: 140,
+          watermarkIcon: Icons.qr_code_2_rounded,
           onTap: () => _handleGenerarQr(context, user),
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _cardBg(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _cardBorder(context), width: 1.2),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F2D24),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF176044)),
-                  ),
-                  child: const Icon(Icons.grid_view_rounded, color: Color(0xFF10B981), size: 26),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Generar QR de Turno',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Proyecta el código QR para la marcación del turno',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF8FA3AF), height: 1.3),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B), size: 22),
-              ],
-            ),
-          ),
         ),
-        const SizedBox(height: 10),
-        InkWell(
+        _buildStyledActionCard(
+          context: context,
+          icon: Icons.filter_center_focus_rounded,
+          accentColor: const Color(0xFF06B6D4),
+          title: 'Escanear QR Institucional',
+          subtitle: 'Escanea credenciales o fotochecks de los colaboradores.',
+          height: 140,
+          watermarkIcon: Icons.qr_code_2_rounded,
           onTap: () => _handleEscanearQr(context),
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _cardBg(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _cardBorder(context), width: 1.2),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0D2530),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF15485E)),
-                  ),
-                  child: const Icon(Icons.filter_center_focus_rounded, color: Color(0xFF38BDF8), size: 26),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Escanear QR Institucional',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Escanea credenciales o fotochecks de los colaboradores',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF8FA3AF), height: 1.3),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B), size: 22),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        // Tarjeta Reconocimiento Facial [BIOMÉTRICO]
-        InkWell(
-          onTap: () => _handleReconocimientoFacial(context),
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _cardBg(context),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _cardBorder(context), width: 1.2),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F2E23),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF16533D)),
-                  ),
-                  child: const Icon(Icons.face_retouching_natural_rounded, color: Color(0xFF34D399), size: 26),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Control Biométrico Facial',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Escaneo continuo con cámara e identificación con IA',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF8FA3AF), height: 1.3),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B), size: 22),
-              ],
-            ),
-          ),
         ),
       ],
     );
@@ -2558,7 +2057,7 @@ _buildCircularMuteBell(context),
         const SizedBox(height: 18),
         _buildUserJornadaDeHoyCard(context, user, entry, exit),
         const SizedBox(height: 22),
-        _buildUserAttendanceControlSection(context, user),
+        _buildUserAttendanceControlSection(context),
         const SizedBox(height: 28),
       ],
     );
@@ -2737,26 +2236,22 @@ _buildCircularMuteBell(context),
   }
 
   Widget _buildUserWelcomeProfileCard(BuildContext context, UserModel user) {
-    final themeColor = ThemeService.primaryColor(context);
     final nameParts = user.fullName.trim().split(RegExp(r'\s+'));
     final firstName = nameParts.isNotEmpty ? nameParts.first : 'Usuario';
     final cargo = user.office.isNotEmpty ? user.office : (user.position?.isNotEmpty == true ? user.position! : 'Servidor Público');
     final dependencia = user.area.isNotEmpty ? user.area : (user.department?.isNotEmpty == true ? user.department! : 'Sede Central IIAP');
 
-    return Container(
+    return _buildPremiumCard(
+      context: context,
+      borderRadius: 22,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      decoration: BoxDecoration(
-        color: _cardBg(context),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _cardBorder(context), width: 1.2),
-        boxShadow: [
+      boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
-        ],
-      ),
+      ],
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -2766,6 +2261,19 @@ _buildCircularMuteBell(context),
             child: Stack(
               clipBehavior: Clip.none,
               children: [
+                Positioned(
+                  left: 10,
+                  top: -2,
+                  child: Container(
+                    width: 78,
+                    height: 74,
+                    decoration: const BoxDecoration(
+                      gradient: RadialGradient(
+                        colors: [Color(0x1710B981), Color(0x0010B981)],
+                      ),
+                    ),
+                  ),
+                ),
                 Container(
                   width: 98,
                   height: 70,
@@ -2819,12 +2327,6 @@ _buildCircularMuteBell(context),
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: -0.3, height: 1.1),
                       ),
-                    ),
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(color: themeColor, shape: BoxShape.circle),
-                      child: const Icon(Icons.check, size: 9.5, color: Colors.black),
                     ),
                   ],
                 ),
@@ -2894,20 +2396,17 @@ _buildCircularMuteBell(context),
   ) {
     final themeColor = ThemeService.primaryColor(context);
 
-    return Container(
+    return _buildPremiumCard(
+      context: context,
+      borderRadius: 22,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _cardBg(context),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _cardBorder(context), width: 1.2),
-        boxShadow: [
+      boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.25),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
-        ],
-      ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2918,7 +2417,29 @@ _buildCircularMuteBell(context),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.access_time_filled_rounded, color: themeColor, size: 17),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned(
+                          left: -12,
+                          top: -12,
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                colors: [
+                                  themeColor.withValues(alpha: 0.09),
+                                  themeColor.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.access_time_filled_rounded, color: themeColor, size: 17),
+                      ],
+                    ),
                     const SizedBox(width: 8),
                     const Flexible(
                       child: Text(
@@ -3095,9 +2616,7 @@ _buildCircularMuteBell(context),
     );
   }
 
-  Widget _buildUserAttendanceControlSection(BuildContext context, UserModel user) {
-    final themeColor = ThemeService.primaryColor(context);
-
+  Widget _buildUserAttendanceControlSection(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3107,90 +2626,13 @@ _buildCircularMuteBell(context),
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: _cardBg(context),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: themeColor.withValues(alpha: 0.25), width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: themeColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: themeColor.withValues(alpha: 0.35), width: 1.2),
-                    ),
-                    child: Icon(Icons.qr_code_scanner_rounded, color: themeColor, size: 26),
-                  ),
-                  Positioned(
-                    top: -3,
-                    right: -3,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: themeColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: _cardBg(context), width: 2),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text('Escanear QR Institucional', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold, letterSpacing: 0.2)),
-              const SizedBox(height: 6),
-              const Text('Escanea el código QR proyectado para registrar tu jornada diaria', style: TextStyle(color: Color(0xFF8FA3AF), fontSize: 12, height: 1.35)),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: themeColor,
-                    foregroundColor: const Color(0xFF091417),
-                    elevation: 4,
-                    shadowColor: themeColor.withValues(alpha: 0.4),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  onPressed: () => _handleEscanearQr(context),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Icon(Icons.camera_alt_outlined, size: 20, color: Color(0xFF091417)),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Escanear',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 0.2, color: Color(0xFF091417)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.arrow_forward_rounded, size: 20, color: Color(0xFF091417)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        _buildStyledActionCard(
+          context: context,
+          icon: Icons.qr_code_scanner_rounded,
+          accentColor: ThemeService.primaryColor(context),
+          title: 'Escanear QR Institucional',
+          subtitle: 'Escanea el QR proyectado para registrar tu jornada diaria.',
+          onTap: () => _handleEscanearQr(context),
         ),
       ],
     );
@@ -3415,6 +2857,70 @@ _buildCircularMuteBell(context),
 
         return const SizedBox.shrink();
       },
+    );
+  }
+}
+
+class _AccentArrowButton extends StatefulWidget {
+  final Color accentColor;
+  final String semanticLabel;
+  final VoidCallback onPressed;
+  final bool circular;
+
+  const _AccentArrowButton({
+    required this.accentColor,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.circular = false,
+  });
+
+  @override
+  State<_AccentArrowButton> createState() => _AccentArrowButtonState();
+}
+
+class _AccentArrowButtonState extends State<_AccentArrowButton> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) => setState(() => _isPressed = false),
+        onTapCancel: () => setState(() => _isPressed = false),
+        onTap: widget.onPressed,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(widget.circular ? 50 : 12),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: _isPressed
+                    ? widget.accentColor.withValues(alpha: 0.2)
+                    : Colors.white.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(widget.circular ? 50 : 12),
+                border: Border.all(
+                  color: _isPressed
+                      ? widget.accentColor.withValues(alpha: 0.65)
+                      : Colors.white.withValues(alpha: 0.14),
+                  width: 1,
+                ),
+              ),
+              child: Icon(
+                Icons.arrow_forward_rounded,
+                size: 18,
+                color: _isPressed ? widget.accentColor : const Color(0xFFCBD5E1),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
