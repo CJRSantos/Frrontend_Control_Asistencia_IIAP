@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../utils/responsive.dart';
 import '../../models/attendance_model.dart';
 import '../../models/user_model.dart';
@@ -6,10 +7,8 @@ import '../../services/storage_service.dart';
 import '../../services/attendance_service.dart';
 import '../../services/pdf_report_service.dart';
 import '../../widgets/shift_journey_card.dart';
-import '../../widgets/pending_checkout_card.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
-import '../../widgets/leaf_logo.dart';
 import '../../widgets/modern_time_picker_dialog.dart';
 
 class AttendanceTab extends StatefulWidget {
@@ -22,16 +21,11 @@ class AttendanceTab extends StatefulWidget {
 class _AttendanceTabState extends State<AttendanceTab> {
   List<AttendanceModel> _myRecords = [];
   List<AttendanceModel> _allRecords = [];
-  List<Map<String, dynamic>> _pendingCheckouts = [];
   bool _isLoadingMy = true;
   bool _isLoadingAll = false;
-  bool _isLoadingPending = false;
   bool _hasFetchedMy = false;
   bool _isGeneratingPdf = false;
 
-  // Filtros activos para Mis Asistencias y Registro General
-  String _myFilter = 'all';
-  String _allFilter = 'all';
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -67,7 +61,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
     if (canManage) {
       _loadAllRecords();
       _loadMyRecords();
-      _loadPendingCheckouts();
     } else {
       _loadMyRecords();
     }
@@ -123,23 +116,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
     }
   }
 
-  Future<void> _loadPendingCheckouts() async {
-    setState(() => _isLoadingPending = true);
-    try {
-      final list = await AttendanceService.getPendingCheckouts();
-      if (mounted) {
-        setState(() {
-          _pendingCheckouts = list;
-          _isLoadingPending = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _isLoadingPending = false);
-      }
-    }
-  }
-
   Future<void> _exportPdfReport() async {
     final user = StorageService.currentUserNotifier.value;
     if (user == null) return;
@@ -186,18 +162,10 @@ class _AttendanceTabState extends State<AttendanceTab> {
   Future<void> _showManualAttendanceDialog() async {
     final primary = ThemeService.primaryColor(context);
     final dniController = TextEditingController();
-    final obsController = TextEditingController();
     AttendanceType selectedType = AttendanceType.CHECK_IN;
     AttendanceShift selectedShift =
         DateTime.now().hour < 13 ? AttendanceShift.MORNING : AttendanceShift.AFTERNOON;
     bool isSubmitting = false;
-
-    final quickReasons = [
-      'Celular averiado',
-      'Sin batería',
-      'Cámara / QR',
-      'Olvido de celular',
-    ];
 
     await showDialog(
       context: context,
@@ -236,7 +204,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                     Container(
                       padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
                       decoration: BoxDecoration(
-                        color: ThemeService.primaryColor(context).withValues(alpha: isDark ? 0.12 : 0.08),
+                        color: primary.withValues(alpha: isDark ? 0.12 : 0.08),
                         border: Border(bottom: BorderSide(color: borderCol, width: 0.8)),
                       ),
                       child: Row(
@@ -244,14 +212,14 @@ class _AttendanceTabState extends State<AttendanceTab> {
                           Container(
                             padding: const EdgeInsets.all(9),
                             decoration: BoxDecoration(
-                              color: ThemeService.primaryColor(context).withValues(alpha: isDark ? 0.25 : 0.15),
+                              color: primary.withValues(alpha: isDark ? 0.25 : 0.15),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: ThemeService.primaryColor(context).withValues(alpha: 0.35),
+                                color: primary.withValues(alpha: 0.35),
                                 width: 1,
                               ),
                             ),
-                            child: Icon(Icons.assignment_ind_rounded, color: ThemeService.primaryColor(context), size: 22),
+                            child: Icon(Icons.assignment_ind_rounded, color: primary, size: 22),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -289,36 +257,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Banner informativo de auditoría
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: ThemeService.primaryColor(context).withValues(alpha: isDark ? 0.12 : 0.08),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: ThemeService.primaryColor(context).withValues(alpha: 0.25),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.shield_outlined, size: 15, color: ThemeService.primaryColor(context)),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Marcación auditada con tu cuenta de supervisor.',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
-                                        color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 14),
-
                             // Campo DNI del Colaborador
                             const Text(
                               'DNI del Colaborador *',
@@ -329,6 +267,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                               controller: dniController,
                               keyboardType: TextInputType.number,
                               maxLength: 8,
+                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                               onChanged: (_) => setDialogState(() {}),
                               decoration: InputDecoration(
                                 hintText: 'Ingrese los 8 dígitos del DNI',
@@ -567,92 +506,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                               ],
                             ),
 
-                            const SizedBox(height: 14),
 
-                            // Motivo / Observación con chips rápidos de un toque
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  'Motivo / Observación *',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                ),
-                                Text(
-                                  'Selecciona o escribe',
-                                  style: TextStyle(fontSize: 10.5, color: textMuted),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-
-                            // Chips de motivos comunes para rapidez de gestión
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: quickReasons.map((reason) {
-                                final isSelected = obsController.text.trim() == reason;
-                                return InkWell(
-                                  onTap: () {
-                                    setDialogState(() {
-                                      obsController.text = reason;
-                                    });
-                                  },
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? primary.withValues(alpha: isDark ? 0.25 : 0.15)
-                                          : surfaceBg,
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: isSelected ? primary : borderCol,
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      reason,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                        color: isSelected ? primary : textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-
-                            const SizedBox(height: 8),
-
-                            TextField(
-                              controller: obsController,
-                              maxLines: 1,
-                              onChanged: (_) => setDialogState(() {}),
-                              decoration: InputDecoration(
-                                hintText: 'O escribe otro motivo específico',
-                                hintStyle: TextStyle(
-                                  fontSize: 12,
-                                  color: isDark ? Colors.grey[500] : Colors.grey[400],
-                                ),
-                                prefixIcon: const Icon(Icons.edit_note_rounded, size: 20),
-                                filled: true,
-                                fillColor: surfaceBg,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: borderCol),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: borderCol),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: primary, width: 1.5),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -710,30 +564,23 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                   ? null
                                   : () async {
                                       final dni = dniController.text.trim();
-                                      final obs = obsController.text.trim();
-                                      if (dni.length != 8) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
+                                      // Capturar referencias antes de cualquier await
+                                      final scaffoldMessenger = ScaffoldMessenger.of(context);
+                                      final nav = Navigator.of(ctx);
+                                      if (!RegExp(r'^\d{8}$').hasMatch(dni)) {
+                                        scaffoldMessenger.showSnackBar(
                                           const SnackBar(content: Text('El DNI debe tener 8 dígitos numéricos.')),
                                         );
                                         return;
                                       }
-                                      if (obs.isEmpty) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('Por favor ingresa la observación del motivo.')),
-                                        );
-                                        return;
-                                      }
-
                                       setDialogState(() => isSubmitting = true);
-                                      final scaffoldMessenger = ScaffoldMessenger.of(context);
-                                      final nav = Navigator.of(ctx);
 
                                       try {
                                         final res = await AttendanceService.registerManualAttendance(
                                           dni: dni,
                                           type: selectedType.name,
                                           shift: selectedShift.name,
-                                          observation: obs,
+                                          observation: '',
                                         );
                                         nav.pop();
                                         scaffoldMessenger.showSnackBar(
@@ -744,8 +591,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                         );
                                         if (mounted) {
                                           _loadAllRecords();
-                                          _loadPendingCheckouts();
-                                          _loadMyRecords();
+                                                                _loadMyRecords();
                                         }
                                       } catch (e) {
                                         setDialogState(() => isSubmitting = false);
@@ -770,6 +616,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
         },
       ),
     );
+
+    dniController.dispose();
   }
 
   /// Diálogo para que el Administrador o Supervisor edite los horarios de Entrada y Salida
@@ -1367,8 +1215,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                             );
                                             if (mounted) {
                                               _loadAllRecords();
-                                              _loadPendingCheckouts();
-                                              _loadMyRecords();
+                                                                        _loadMyRecords();
                                             }
                                           } catch (e) {
                                             setDialogState(() => isSubmitting = false);
@@ -1444,8 +1291,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                             );
                                             if (mounted) {
                                               _loadAllRecords();
-                                              _loadPendingCheckouts();
-                                              _loadMyRecords();
+                                                                        _loadMyRecords();
                                             }
                                           } catch (e) {
                                             setDialogState(() => isSubmitting = false);
@@ -1482,9 +1328,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
         WallpaperService.wallpaperNotifier,
       ]),
       builder: (context, _) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
         final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
-        final primaryColor = ThemeService.primaryColor(context);
 
         return ValueListenableBuilder<UserModel?>(
           valueListenable: StorageService.currentUserNotifier,
@@ -1499,131 +1343,48 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted) {
                     _loadAllRecords();
-                    _loadPendingCheckouts();
                   }
                 });
               }
             }
 
-            // 1. Administrador General y Roles de Gestión: TabBar
+            // Vista general para administradores y roles de gestión.
             if (canManageAttendance) {
-              final showMyMarksTab = !isAdmin;
-              return DefaultTabController(
-                length: showMyMarksTab ? 3 : 2,
-                child: Scaffold(
-                  backgroundColor: hasWallpaper ? Colors.transparent : ThemeService.scaffoldBg(context),
-                  appBar: AppBar(
-                    backgroundColor: Colors.transparent,
-                    elevation: 0,
-                    title: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: _cardBg(context),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _cardBorder(context)),
-                          ),
-                          child: const LeafLogo(size: 20),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                isAdmin ? 'Control General' : 'Control Asistencias',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5, letterSpacing: -0.2),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                isAdmin
-                                    ? 'Administración Central • IIAP'
-                                    : (isSupervisor
-                                        ? 'Supervisión de Cuadrilla • IIAP'
-                                        : '${user.role.displayName} • IIAP'),
-                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF10B981)),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    actions: [
-                      IconButton(
-                        icon: const Icon(Icons.person_add_alt_1_rounded),
-                        tooltip: 'Marcación Manual de Emergencia',
-                        onPressed: _showManualAttendanceDialog,
-                      ),
-                      IconButton(
-                        icon: _isGeneratingPdf
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.picture_as_pdf_rounded),
-                        tooltip: 'Exportar Reporte PDF (Entradas y Salidas)',
-                        onPressed: _isGeneratingPdf ? null : _exportPdfReport,
-                      ),
-                    ],
-                    bottom: TabBar(
-                      labelColor: primaryColor,
-                      indicatorColor: primaryColor,
-                      unselectedLabelColor: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                      indicatorWeight: 3,
-                      labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                      unselectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                      tabs: [
-                        const Tab(
-                          icon: Icon(Icons.corporate_fare_rounded, size: 19),
-                          text: 'General',
-                        ),
-                        if (showMyMarksTab)
-                          const Tab(
-                            icon: Icon(Icons.person_outline_rounded, size: 19),
-                            text: 'Mis Marcas',
-                          ),
-                        Tab(
-                          icon: Badge(
-                            isLabelVisible: _pendingCheckouts.isNotEmpty,
-                            label: Text('${_pendingCheckouts.length}'),
-                            backgroundColor: Colors.amber[800],
-                            child: const Icon(Icons.pending_actions_rounded, size: 19),
-                          ),
-                          text: 'Pendientes',
-                        ),
-                      ],
-                    ),
+              return Scaffold(
+                backgroundColor: hasWallpaper ? Colors.transparent : ThemeService.scaffoldBg(context),
+                appBar: AppBar(
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  title: Text(
+                    isAdmin ? 'Control General' : 'Control Asistencias',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5, letterSpacing: -0.2),
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  body: TabBarView(
-                    children: [
-                      _buildJourneyList(
-                        ShiftJourneyRecord.groupFromRecords(_allRecords),
-                        _isLoadingAll,
-                        () async {
-                          await _loadAllRecords();
-                          await _loadPendingCheckouts();
-                        },
-                        showUserName: true,
-                        canEdit: canEditAttendance,
-                      ),
-                      if (showMyMarksTab)
-                        _buildJourneyList(
-                          ShiftJourneyRecord.groupFromRecords(_myRecords),
-                          _isLoadingMy,
-                          _loadMyRecords,
-                          showUserName: false,
-                        ),
-                      _buildPendingList(
-                        _pendingCheckouts,
-                        _isLoadingPending,
-                        _loadPendingCheckouts,
-                      ),
-                    ],
-                  ),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      tooltip: 'Marcacion Manual de Emergencia',
+                      onPressed: _showManualAttendanceDialog,
+                    ),
+                    IconButton(
+                      icon: _isGeneratingPdf
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.picture_as_pdf_rounded),
+                      tooltip: 'Exportar Reporte PDF (Entradas y Salidas)',
+                      onPressed: _isGeneratingPdf ? null : _exportPdfReport,
+                    ),
+                  ],
+                ),
+                body: _buildJourneyList(
+                  ShiftJourneyRecord.groupFromRecords(_allRecords),
+                  _isLoadingAll,
+                  _loadAllRecords,
+                  showUserName: true,
+                  canEdit: canEditAttendance,
                 ),
               );
             }
@@ -1641,16 +1402,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 elevation: 0,
                 title: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: _cardBg(context),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _cardBorder(context)),
-                      ),
-                      child: const LeafLogo(size: 20),
-                    ),
-                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1677,196 +1428,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
           },
         );
       },
-    );
-  }
-
-  List<ShiftJourneyRecord> _filterJourneys(
-    List<ShiftJourneyRecord> journeys,
-    String filter,
-    String search,
-  ) {
-    final now = DateTime.now();
-    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final nowMinutes = now.hour * 60 + now.minute;
-
-    bool isMissingCheckout(ShiftJourneyRecord j) {
-      if (j.checkOut != null) return false;
-      final isMorning = j.shift == AttendanceShift.MORNING;
-      final isPastDay = j.workDate.compareTo(todayStr) < 0;
-      final scheduledExitMins = isMorning ? 13 * 60 : 18 * 60 + 30;
-      final isPastExitTime = j.workDate == todayStr ? nowMinutes >= scheduledExitMins : true;
-      return isPastDay || isPastExitTime;
-    }
-
-    var list = journeys;
-
-    if (search.trim().isNotEmpty) {
-      final q = search.trim().toLowerCase();
-      list = list.where((j) {
-        final name = (j.userName ?? '').toLowerCase();
-        final doc = (j.userDocument ?? '').toLowerCase();
-        final email = (j.userEmail ?? '').toLowerCase();
-        final date = j.workDate.toLowerCase();
-        return name.contains(q) || doc.contains(q) || email.contains(q) || date.contains(q);
-      }).toList();
-    }
-
-    if (filter == 'completed') {
-      return list.where((j) => j.isCompleted).toList();
-    } else if (filter == 'ontime') {
-      return list.where((j) => j.checkIn?.status == AttendanceStatus.ON_TIME).toList();
-    } else if (filter == 'late') {
-      return list.where((j) => j.checkIn?.status == AttendanceStatus.LATE).toList();
-    } else if (filter == 'missing') {
-      return list.where(isMissingCheckout).toList();
-    }
-
-    return list;
-  }
-
-  Widget _buildCompactSummaryBar({
-    required BuildContext context,
-    required List<ShiftJourneyRecord> allJourneys,
-    required String currentFilter,
-    required ValueChanged<String> onFilterChanged,
-  }) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final primaryColor = ThemeService.primaryColor(context);
-
-    final now = DateTime.now();
-    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final nowMinutes = now.hour * 60 + now.minute;
-
-    bool isMissingCheckout(ShiftJourneyRecord j) {
-      if (j.checkOut != null) return false;
-      final isMorning = j.shift == AttendanceShift.MORNING;
-      final isPastDay = j.workDate.compareTo(todayStr) < 0;
-      final scheduledExitMins = isMorning ? 13 * 60 : 18 * 60 + 30;
-      final isPastExitTime = j.workDate == todayStr ? nowMinutes >= scheduledExitMins : true;
-      return isPastDay || isPastExitTime;
-    }
-
-    final total = allJourneys.length;
-    final onTime = allJourneys.where((j) => j.checkIn?.status == AttendanceStatus.ON_TIME).length;
-    final lateCount = allJourneys.where((j) => j.checkIn?.status == AttendanceStatus.LATE).length;
-    final missing = allJourneys.where(isMissingCheckout).length;
-
-    final totalWithCheckIn = onTime + lateCount;
-    final punctuality = totalWithCheckIn > 0
-        ? ((onTime / totalWithCheckIn) * 100).round()
-        : (total > 0 ? 100 : 0);
-
-    Widget buildItem({
-      required String label,
-      required String value,
-      required IconData icon,
-      required Color color,
-      required String filterKey,
-    }) {
-      final isSelected = currentFilter == filterKey;
-      return Expanded(
-        child: InkWell(
-          onTap: () {
-            onFilterChanged(isSelected ? 'all' : filterKey);
-          },
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-            decoration: BoxDecoration(
-              color: isSelected ? color.withValues(alpha: isDark ? 0.22 : 0.12) : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              border: isSelected ? Border.all(color: color.withValues(alpha: 0.5), width: 1) : null,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 12, color: color),
-                const SizedBox(width: 3.5),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                      color: isSelected ? color : ThemeService.subtextColor(context),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-      decoration: BoxDecoration(
-        color: _cardBg(context),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _cardBorder(context), width: 1.0),
-      ),
-      child: Row(
-        children: [
-          buildItem(
-            label: 'Total',
-            value: '$total',
-            icon: Icons.calendar_month_rounded,
-            color: primaryColor,
-            filterKey: 'all',
-          ),
-          Container(
-            width: 1,
-            height: 14,
-            color: _cardBorder(context).withValues(alpha: 0.4),
-          ),
-          buildItem(
-            label: 'Puntual',
-            value: '$punctuality%',
-            icon: Icons.check_circle_rounded,
-            color: const Color(0xFF10B981),
-            filterKey: 'ontime',
-          ),
-          Container(
-            width: 1,
-            height: 14,
-            color: _cardBorder(context).withValues(alpha: 0.4),
-          ),
-          buildItem(
-            label: 'Tardes',
-            value: '$lateCount',
-            icon: Icons.access_time_filled_rounded,
-            color: lateCount > 0 ? const Color(0xFFF59E0B) : (isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
-            filterKey: 'late',
-          ),
-          Container(
-            width: 1,
-            height: 14,
-            color: _cardBorder(context).withValues(alpha: 0.4),
-          ),
-          buildItem(
-            label: 'Abiertas',
-            value: '$missing',
-            icon: Icons.warning_rounded,
-            color: missing > 0 ? const Color(0xFFEF4444) : (isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
-            filterKey: 'missing',
-          ),
-        ],
-      ),
     );
   }
 
@@ -1953,9 +1514,17 @@ class _AttendanceTabState extends State<AttendanceTab> {
       );
     }
 
-    final activeFilter = showUserName ? _allFilter : _myFilter;
     final activeSearch = showUserName ? _searchQuery : '';
-    final filtered = _filterJourneys(journeys, activeFilter, activeSearch);
+    final query = activeSearch.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? journeys
+        : journeys.where((journey) {
+            return (journey.userName ?? '').toLowerCase().contains(query) ||
+                (journey.userDocument ?? '').toLowerCase().contains(query) ||
+                (journey.userEmail ?? '').toLowerCase().contains(query) ||
+                journey.workDate.toLowerCase().contains(query);
+          }).toList();
+    final headerCount = showUserName ? 1 : 0;
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -1966,34 +1535,12 @@ class _AttendanceTabState extends State<AttendanceTab> {
         child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          itemCount: filtered.isEmpty ? 2 : filtered.length + 1,
+          itemCount: filtered.isEmpty ? headerCount + 1 : filtered.length + headerCount,
           itemBuilder: (context, index) {
-            if (index == 0) {
-              final summaryBar = _buildCompactSummaryBar(
-                context: context,
-                allJourneys: journeys,
-                currentFilter: activeFilter,
-                onFilterChanged: (newFilter) {
-                  setState(() {
-                    if (showUserName) {
-                      _allFilter = newFilter;
-                    } else {
-                      _myFilter = newFilter;
-                    }
-                  });
-                },
-              );
-
-              if (!showUserName) {
-                return summaryBar;
-              }
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: TextField(
+            if (showUserName && index == 0) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: TextField(
                       controller: _searchController,
                       onChanged: (val) {
                         setState(() => _searchQuery = val);
@@ -2033,10 +1580,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                           borderSide: BorderSide(color: primaryColor, width: 1.4),
                         ),
                       ),
-                    ),
-                  ),
-                  summaryBar,
-                ],
+                ),
               );
             }
 
@@ -2073,14 +1617,9 @@ class _AttendanceTabState extends State<AttendanceTab> {
                     const SizedBox(height: 14),
                     TextButton.icon(
                       onPressed: () {
+                        _searchController.clear();
                         setState(() {
-                          if (showUserName) {
-                            _allFilter = 'all';
-                            _searchController.clear();
-                            _searchQuery = '';
-                          } else {
-                            _myFilter = 'all';
-                          }
+                          _searchQuery = '';
                         });
                       },
                       icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -2091,7 +1630,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
               );
             }
 
-            final journey = filtered[index - 1];
+            final journey = filtered[index - headerCount];
             return ShiftJourneyCard(
               journey: journey,
               showUserName: showUserName,
@@ -2103,127 +1642,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
     );
   }
 
-  Widget _buildPendingList(
-    List<Map<String, dynamic>> items,
-    bool isLoading,
-    Future<void> Function() onRefresh,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = ThemeService.primaryColor(context);
 
-    if (isLoading) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.8,
-                valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Cargando pendientes de salida...',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: ThemeService.subtextColor(context),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (items.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: onRefresh,
-        color: primaryColor,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(32),
-          children: [
-            const SizedBox(height: 60),
-            Center(
-              child: Container(
-                width: 76,
-                height: 76,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.25)),
-                ),
-                child: const Icon(
-                  Icons.check_circle_outline_rounded,
-                  size: 38,
-                  color: Color(0xFF10B981),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Sin salidas pendientes',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Todos los colaboradores han completado su registro de salida para sus jornadas correspondientes.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      color: primaryColor,
-      child: Responsive.constrained(
-        context,
-        maxTabletWidth: 860,
-        child: ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          itemCount: items.length,
-          itemBuilder: (context, index) {
-            final item = items[index];
-            return PendingCheckoutCard(
-              item: item,
-              onManualRecord: () {
-                final shift = AttendanceShift.fromString(item['shift']?.toString());
-                final dummyJourney = ShiftJourneyRecord(
-                  id: item['id']?.toString() ?? '',
-                  userId: item['user_id']?.toString() ?? '',
-                  userName: item['user_name']?.toString(),
-                  userEmail: item['user_email']?.toString(),
-                  userDocument: item['user_document']?.toString(),
-                  workDate: item['work_date']?.toString() ?? '',
-                  shift: shift,
-                  checkIn: AttendanceModel(
-                    id: item['id']?.toString() ?? '',
-                    userId: item['user_id']?.toString() ?? '',
-                    timestamp: DateTime.tryParse(item['check_in_timestamp']?.toString() ?? '') ?? DateTime.now(),
-                    type: AttendanceType.CHECK_IN,
-                    status: AttendanceStatus.ON_TIME,
-                    shift: shift,
-                    workDate: item['work_date']?.toString(),
-                  ),
-                );
-                _showEditJourneyDialog(dummyJourney);
-              },
-            );
-          },
-        ),
-      ),
-    );
-  }
 }
 

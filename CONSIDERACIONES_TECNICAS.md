@@ -45,7 +45,7 @@ El proyecto está diseñado bajo una arquitectura cliente-servidor desacoplada p
     *   **Arquitectura de Cliente:** Estructura modular dividida en:
         *   `config/`: Configuración global y gestión dinámica de host backend (`ApiConfig`).
         *   `models/`: Serialización fuertemente tipada de respuestas (`UserModel`, `AttendanceModel`, `QrModel`, `EventModel`).
-        *   `services/`: Clientes HTTP, almacenamiento seguro, geolocalización, biometría, temas y notificaciones.
+        *   `services/`: Clientes HTTP, almacenamiento seguro, geolocalización, temas y notificaciones.
         *   `screens/`: Vistas de autenticación, dashboard, escaneo, generación de QR, gestión de supervisores, eventos y perfil.
         *   `widgets/`: Componentes UI reutilizables (temporizadores dinámicos, tarjetas de marcación, diálogos de visualización).
 
@@ -93,7 +93,7 @@ El proyecto está diseñado bajo una arquitectura cliente-servidor desacoplada p
 *   **Módulos de la API:**
     *   **Autenticación (`/api/auth`):** Registro con DNI, inicio de sesión (correo electrónico o DNI), perfil del usuario autenticado (`/auth/me`), solicitud y confirmación de restablecimiento de contraseña mediante OTP.
     *   **Usuarios (`/api/users`):** Perfil de usuario, actualización de datos, subida de foto de perfil (vía `multipart/form-data` o Base64), listado administrativo y asignación/revocación de supervisores.
-    *   **Control de Asistencias (`/api/attendance`):** Generación de QR dinámico para entrada/salida, consulta de QR activo, generación de QR para promoción a supervisor, escaneo y registro de marca con coordenadas GPS, consulta de historial personal y reinicio programado semanal.
+    *   **Control de Asistencias (`/api/attendance`):** Generación de QR dinámico para entrada/salida, consulta de QR activo, generación de QR para promoción a supervisor, escaneo y registro de marca con coordenadas GPS y consulta del historial personal. Las asistencias se conservan y no se reinician semanalmente.
     *   **Eventos Institucionales (`/api/events`):** Creación y gestión de eventos públicos o internos, generación de QR para eventos y registro de asistentes externos vía interfaz web/móvil.
 
 ---
@@ -110,8 +110,6 @@ El sistema aprovecha al máximo las capacidades de los dispositivos móviles par
     *   Uso acelerado por hardware de la cámara del smartphone para lectura bidimensional de alta tasa de cuadros.
 *   **Geolocalización Satelital GPS (`geolocator` 13.0):**
     *   Captura automática de latitud y longitud con alta precisión en el instante exacto de la marcación para auditoría de presencia geográfica en las instalaciones del IIAP.
-*   **Autenticación Biométrica Nativa (`local_auth` 2.3):**
-    *   Protección de acceso a la aplicación móvil mediante sensor de huella dactilar o reconocimiento facial del dispositivo.
 *   **Sistema de Notificaciones Locales (`flutter_local_notifications` 17.2):**
     *   Recordatorios automáticos de fin de jornada laboral y alertas de salida pendiente (`pending_checkout_card.dart`).
 *   **Generación y Exportación de Documentos PDF (`pdf` 3.11 y `printing` 5.13):**

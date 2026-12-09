@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/storage_service.dart';
+import '../services/app_startup.dart';
 import '../widgets/leaf_logo.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
@@ -47,20 +48,10 @@ class _SplashGateScreenState extends State<SplashGateScreen> with SingleTickerPr
 
   Future<void> _initAppAndNavigate() async {
     // Apertura ultrarrápida: verificación instantánea de sesión sin demoras artificiales
-    final startTime = DateTime.now();
-
-    if (StorageService.tokenSync == null) {
-      await StorageService.init();
-    }
+    await AppStartup.sessionReady;
 
     final user = StorageService.currentUser;
     final token = StorageService.tokenSync ?? await StorageService.getToken();
-
-    final elapsed = DateTime.now().difference(startTime).inMilliseconds;
-    const minSplashDuration = 180;
-    if (elapsed < minSplashDuration) {
-      await Future.delayed(Duration(milliseconds: minSplashDuration - elapsed));
-    }
 
     if (!mounted || _hasNavigated) return;
     _hasNavigated = true;

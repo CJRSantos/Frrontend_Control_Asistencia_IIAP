@@ -2,14 +2,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiConfig {
   static const String _customHostKey = 'custom_backend_host';
-  static const String _customFacialHostKey = 'custom_facial_host';
 
   // Variables de Entorno (inyección vía .env o --dart-define)
   // API principal NestJS (por defecto en red local)
   static const String defaultLocalBaseUrl = 'http://192.168.1.100:3000/api';
-
-  // Microservicio facial (acceso directo desde Flutter para extraer embeddings)
-  static const String defaultFacialServiceUrl = 'http://192.168.1.100:8000';
 
   static const String prodBaseUrl = 'https://dev-api-control.iiap.gob.pe/api';
 
@@ -22,16 +18,10 @@ class ApiConfig {
     defaultValue: prodBaseUrl,
   );
 
-  static const String envFacialBaseUrl = String.fromEnvironment(
-    'FACIAL_SERVICE_BASE_URL',
-    defaultValue: defaultFacialServiceUrl,
-  );
-
   static const String envGoogleServerClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
     defaultValue: '546116812966-hr7pd2htl3e2na61skqmihg7jkbdf9m8.apps.googleusercontent.com',
   );
-
   static const String envGoogleIosClientId = String.fromEnvironment(
     'GOOGLE_IOS_CLIENT_ID',
     defaultValue: '546116812966-aijkt8hrbhaue2uaj2d5cbem1nlspa9v.apps.googleusercontent.com',
@@ -70,19 +60,12 @@ class ApiConfig {
   // Obtiene la URL base adecuada según el entorno de ejecución
   static String get defaultBaseUrl => envBaseUrl;
   static const String localWifiUrl = 'http://192.168.1.100:3000/api';
-  static const String localWifiFacialUrl = 'http://192.168.1.100:8000';
   static const String androidEmulatorUrl = 'http://10.0.2.2:3000/api';
-  static String get defaultFacialBaseUrl => envFacialBaseUrl;
 
   static String _currentBaseUrl = defaultBaseUrl;
-  static String _currentFacialBaseUrl = defaultFacialBaseUrl;
 
   // API principal NestJS
   static String get baseUrl => _currentBaseUrl;
-
-  // Microservicio facial (acceso directo desde Flutter para extraer embeddings)
-  static String get facialServiceUrl => _currentFacialBaseUrl;
-  static String get facialServiceBaseUrl => _currentFacialBaseUrl;
 
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -91,13 +74,6 @@ class ApiConfig {
       _currentBaseUrl = saved.trim();
     } else {
       _currentBaseUrl = defaultBaseUrl;
-    }
-
-    final savedFacial = prefs.getString(_customFacialHostKey);
-    if (savedFacial != null && savedFacial.trim().isNotEmpty) {
-      _currentFacialBaseUrl = savedFacial.trim();
-    } else {
-      _currentFacialBaseUrl = defaultFacialBaseUrl;
     }
   }
 
@@ -109,17 +85,6 @@ class ApiConfig {
       await prefs.remove(_customHostKey);
     } else {
       await prefs.setString(_customHostKey, trimmed);
-    }
-  }
-
-  static Future<void> setCustomFacialBaseUrl(String url) async {
-    final trimmed = url.trim();
-    _currentFacialBaseUrl = trimmed.isEmpty ? defaultFacialBaseUrl : trimmed;
-    final prefs = await SharedPreferences.getInstance();
-    if (trimmed.isEmpty) {
-      await prefs.remove(_customFacialHostKey);
-    } else {
-      await prefs.setString(_customFacialHostKey, trimmed);
     }
   }
 
@@ -168,21 +133,11 @@ class ApiConfig {
   static String get attendanceToday => '$baseUrl/attendance/today';
   static String get attendanceAll => '$baseUrl/attendance/all';
   static String get attendanceManualRecord => '$baseUrl/attendance/manual-record';
-  static String get attendancePendingCheckouts => '$baseUrl/attendance/pending-checkouts';
-  static String get attendanceWeeklyReset => '$baseUrl/attendance/weekly-reset';
   static String get attendanceCorrectJourney => '$baseUrl/attendance/correct-journey';
   static String attendanceById(String id) => '$baseUrl/attendance/$id';
 
   static String get attendanceGenerateAssignmentQr => '$baseUrl/attendance/generate-assignment-qr';
   static String get attendanceScanAssignmentQr => '$baseUrl/attendance/scan-assignment-qr';
-  static String get attendanceFacialRecord => '$baseUrl/attendance/facial-record';
-  static String get attendanceFacialRecognition => '$baseUrl/attendance/facial-recognition';
-
-  // Rutas del Servicio Biometrico Facial (Python - InsightFace & OpenCV)
-  static String get facialScanWebcam => '$facialServiceBaseUrl/api/scan/webcam';
-  static String get facialScanImage => '$facialServiceBaseUrl/api/scan/image';
-  static String get facialStatus => '$facialServiceBaseUrl/api/status';
-
   // Rutas de Eventos
   static String get eventsAll => '$baseUrl/events';
   static String eventById(String id) => '$baseUrl/events/$id';

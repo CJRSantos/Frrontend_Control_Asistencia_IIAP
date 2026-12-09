@@ -114,10 +114,8 @@ class _AppToastWidgetState extends State<_AppToastWidget>
     final isDesktopOrTablet =
         Responsive.isTablet(context) || Responsive.isDesktop(context);
 
-    final bgCard = widget.isDark
-        ? const Color(0xFF131F24)
-        : const Color(0xFF0F172A);
-    final borderColor = widget.accentColor.withValues(alpha: 0.4);
+    final bgCard = ThemeService.cardBg(context);
+    final borderColor = ThemeService.cardBorder(context);
 
     return SafeArea(
       child: Align(

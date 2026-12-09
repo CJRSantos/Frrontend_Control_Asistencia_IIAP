@@ -1,8 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'storage_service.dart';
 import '../config/api_config.dart';
@@ -11,7 +8,6 @@ import '../models/qr_model.dart';
 import 'api_client.dart';
 
 class AttendanceService {
-  static final Dio _dio = Dio();
   static QrGeneratedResponse? _lastActiveQr;
   static QrGeneratedResponse? get lastActiveQr => _lastActiveQr;
 
@@ -223,21 +219,6 @@ class AttendanceService {
     return _cachedAllRecords;
   }
 
-  // 7.1 Consultar colaboradores con salidas pendientes o no registradas (Admin y Supervisores)
-  static Future<List<Map<String, dynamic>>> getPendingCheckouts() async {
-    final response = await ApiClient.get(ApiConfig.attendancePendingCheckouts);
-    if (response is List) {
-      return response.map((item) => item as Map<String, dynamic>).toList();
-    }
-    return [];
-  }
-
-  // 8. Reinicio semanal del historial de asistencias (Solo ADMIN)
-  static Future<Map<String, dynamic>> clearWeeklyHistory() async {
-    final response = await ApiClient.delete(ApiConfig.attendanceWeeklyReset);
-    return response as Map<String, dynamic>;
-  }
-
   /// Registrar asistencia manual de contingencia (Supervisor o Admin)
   static Future<Map<String, dynamic>> registerManualAttendance({
     String? userId,
@@ -253,7 +234,11 @@ class AttendanceService {
         if (dni != null && dni.isNotEmpty) 'dni': dni,
         'type': type,
         if (shift != null && shift.isNotEmpty) 'shift': shift,
-        'observation': observation,
+        // El API exige una observación para los registros manuales. Como el
+        // formulario ya no solicita un motivo, usamos una nota automática.
+        'observation': observation.trim().isEmpty
+            ? 'Registro manual por supervisor'
+            : observation.trim(),
       },
     );
     return response as Map<String, dynamic>;
@@ -297,127 +282,4 @@ class AttendanceService {
   static Future<void> deleteRecord(String id) async {
     await ApiClient.delete(ApiConfig.attendanceById(id));
   }
-
-  /// 9. Escaneo de asistencia mediante camara en tiempo real (OpenCV + InsightFace)
-  static Future<Map<String, dynamic>> scanAttendanceWebcam() async {
-    final token = await StorageService.getToken();
-    final url = Uri.parse(ApiConfig.facialScanWebcam);
-    try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'auth_token': token,
-          'camera_index': 0,
-        }),
-      ).timeout(const Duration(minutes: 5));
-      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    } catch (e) {
-      return {
-        'success': false,
-        'message': 'No se pudo conectar con el servicio facial (${ApiConfig.facialServiceBaseUrl}): $e.\n\n'
-            'Verifica que el servicio Python esté activo en la PC y que la red Wi-Fi esté en modo Red Privada en Windows.',
-      };
-    }
-  }
-
-  /// 10. Escaneo de asistencia enviando imagen capturada por la camara
-  static Future<Map<String, dynamic>> scanAttendanceImage(String base64Image) async {
-    final token = await StorageService.getToken();
-    final url = Uri.parse(ApiConfig.facialScanImage);
-    try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'image_base64': base64Image,
-          'auth_token': token,
-        }),
-      ).timeout(const Duration(seconds: 40));
-      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    } catch (e) {
-      return {
-        'success': false,
-        'message': 'No se pudo conectar con el servicio facial (${ApiConfig.facialServiceBaseUrl}): $e.\n\n'
-            'Asegúrate de que el servicio Python esté activo en la PC y que el iPad esté conectado a la misma red Wi-Fi.',
-      };
-    }
-  }
-
-  /// 11. Registrar asistencia facial directamente en el Backend (Solo ADMIN)
-  static Future<Map<String, dynamic>> recordFacialAttendance({
-    required String userIdentifier,
-    String? userName,
-    double? similarity,
-    AttendanceType? type,
-    double? latitude,
-    double? longitude,
-    String? deviceId,
-    String? observation,
-  }) async {
-    final body = <String, dynamic>{
-      'user_identifier': userIdentifier,
-      if (userName != null) 'user_name': userName,
-      if (similarity != null) 'similarity': similarity,
-      if (type != null) 'type': type.name,
-      if (latitude != null) 'latitude': latitude,
-      if (longitude != null) 'longitude': longitude,
-      'device_id': deviceId ?? 'device-camera-scanner',
-      if (observation != null) 'observation': observation,
-    };
-
-    final response = await ApiClient.post(ApiConfig.attendanceFacialRecord, body: body);
-    return response as Map<String, dynamic>;
-  }
-
-  /// 12. Procesar frame para reconocimiento facial continuo en backend NestJS
-  static Future<Map<String, dynamic>> processFacialRecognition({
-    required String base64Image,
-    double? latitude,
-    double? longitude,
-    String? deviceId,
-  }) async {
-    final body = <String, dynamic>{
-      'image_base64': base64Image,
-      if (latitude != null) 'latitude': latitude,
-      if (longitude != null) 'longitude': longitude,
-      'device_id': deviceId ?? 'flutter-facial-app',
-    };
-
-    final response = await ApiClient.post(ApiConfig.attendanceFacialRecognition, body: body);
-    return response as Map<String, dynamic>;
-  }
-
-  /// 13. Registra asistencia mediante reconocimiento facial (solo admin)
-  Future<Map<String, dynamic>> registerFacialAttendance(File imageFile) async {
-    final formData = FormData.fromMap({
-      'image': await MultipartFile.fromFile(
-        imageFile.path,
-        filename: 'face.jpg',
-      ),
-    });
-
-    final token = StorageService.tokenSync ?? await StorageService.getToken();
-    final url = ApiConfig.baseUrl.endsWith('/api')
-        ? '${ApiConfig.baseUrl}/attendance/facial'
-        : '${ApiConfig.baseUrl}/api/attendance/facial';
-
-    final response = await _dio.post(
-      url,
-      data: formData,
-      options: Options(
-        contentType: 'multipart/form-data',
-        headers: token != null && token.isNotEmpty
-            ? {'Authorization': 'Bearer $token'}
-            : null,
-      ),
-    );
-
-    return (response.data is Map<String, dynamic>)
-        ? response.data as Map<String, dynamic>
-        : Map<String, dynamic>.from(response.data as Map);
-  }
-
-  static Future<Map<String, dynamic>> registerFacial(File imageFile) =>
-      AttendanceService().registerFacialAttendance(imageFile);
 }

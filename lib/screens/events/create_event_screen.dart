@@ -26,8 +26,14 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
   final _formKey = GlobalKey<FormState>();
 
-  late TextEditingController _createdByNameController;
   late TextEditingController _titleController;
+  TextEditingController? _creatorControllerInstance;
+  TextEditingController get _creatorController =>
+      _creatorControllerInstance ??= TextEditingController(
+        text: widget.eventToEdit?.createdByName.isNotEmpty == true
+            ? widget.eventToEdit!.createdByName
+            : '',
+      );
   late TextEditingController _uoController;
   late TextEditingController _customTypeController;
   late TextEditingController _descriptionController;
@@ -55,9 +61,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   bool _isSubmitting = false;
   bool _isCustomUo = false;
   bool _isCustomType = false;
-  int? _maxCapacity;
-  bool _generateCertificate = false;
-  bool _allowWebRegistration = true;
 
   static const List<String> _uoOficiales = [
     'Presidencia Ejecutiva',
@@ -81,27 +84,19 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     super.initState();
     final edit = widget.eventToEdit;
     final now = DateTime.now();
-    final currentUser = StorageService.currentUser;
-
-    final initialCreatedByName = edit?.createdByName ?? currentUser?.fullName ?? '';
-    _createdByNameController = TextEditingController(text: initialCreatedByName);
     _titleController = TextEditingController(text: edit?.title ?? '');
     _uoController = TextEditingController(text: edit?.organizationalUnit ?? '');
-    _customTypeController = TextEditingController(text: edit?.customType ?? '');
+    _customTypeController = TextEditingController(
+      text: edit?.customType?.trim().isNotEmpty == true
+          ? edit!.customType!.trim()
+          : (edit != null ? edit.type.displayName : ''),
+    );
     _isCustomType = (edit?.customType != null && edit!.customType!.trim().isNotEmpty);
     _descriptionController = TextEditingController(text: edit?.description ?? '');
     _locationController = TextEditingController(text: edit?.location ?? 'IIAP - Sede Central');
 
     _selectedType = edit?.type ?? EventType.CAPACITACION;
     _eventImageUrl = edit?.imageUrl;
-
-    if (_uoController.text.trim().isEmpty) {
-      if (currentUser?.department != null && currentUser!.department!.trim().isNotEmpty) {
-        _uoController.text = currentUser.department!.trim();
-      } else {
-        _uoController.text = _uoOficiales.first;
-      }
-    }
 
     final initialStart = edit?.startDate ?? now.add(const Duration(hours: 1));
     _startDate = DateTime(initialStart.year, initialStart.month, initialStart.day);
@@ -294,8 +289,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
   @override
   void dispose() {
-    _createdByNameController.dispose();
     _titleController.dispose();
+    _creatorControllerInstance?.dispose();
     _uoController.dispose();
     _customTypeController.dispose();
     _descriptionController.dispose();
@@ -363,106 +358,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
     if (picked != null) {
       setState(() => onSelected(picked));
-    }
-  }
-
-  Future<void> _showCapacityPicker() async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final controller = TextEditingController(text: _maxCapacity != null ? '$_maxCapacity' : '50');
-    final selected = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F172A) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Capacidad de Sala / Cupo Máximo',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Define el límite de asistentes para el aforo permitido:',
-                style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [30, 50, 100, 200, 500].map((count) {
-                  return ActionChip(
-                    label: Text('$count personas'),
-                    backgroundColor: controller.text == '$count'
-                        ? const Color(0xFF10B981).withValues(alpha: 0.2)
-                        : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
-                    onPressed: () {
-                      Navigator.pop(ctx, count);
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'Cantidad personalizada',
-                  suffixText: 'asistentes',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                  onPressed: () {
-                    final parsed = int.tryParse(controller.text.trim());
-                    if (parsed != null && parsed > 0) {
-                      Navigator.pop(ctx, parsed);
-                    } else {
-                      Navigator.pop(ctx, null);
-                    }
-                  },
-                  child: const Text('Confirmar Cupo', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (selected != null) {
-      setState(() {
-        _maxCapacity = selected;
-      });
     }
   }
 
@@ -559,9 +454,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       final customTypeVal = _isCustomType && _customTypeController.text.trim().isNotEmpty
           ? _customTypeController.text.trim()
           : null;
-      final createdByNameVal = _createdByNameController.text.trim().isNotEmpty
-          ? _createdByNameController.text.trim()
-          : null;
 
       if (widget.eventToEdit != null) {
         final updated = widget.eventToEdit!.copyWith(
@@ -571,9 +463,9 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           startDate: start,
           endDate: end,
           type: _selectedType,
+          createdByName: _creatorController.text.trim(),
           customType: customTypeVal,
           clearCustomType: !_isCustomType,
-          createdByName: createdByNameVal,
           requiresAttendance: _requiresAttendance,
           organizationalUnit: uoVal,
           shifts: activeShifts,
@@ -592,11 +484,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           endDate: end,
           type: _selectedType,
           customType: customTypeVal,
-          createdByName: createdByNameVal,
           requiresAttendance: _requiresAttendance,
           organizationalUnit: uoVal,
           shifts: activeShifts,
           imageUrl: _eventImageUrl,
+          createdByName: _creatorController.text.trim(),
         );
         if (!mounted) return;
         await _showSuccessModal(created);
@@ -653,7 +545,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
                 // 2. Título principal
                 const Text(
-                  '¡Evento Publicado Con Éxito!',
+                  '¡Evento publicado con éxito!',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -692,7 +584,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       await EventService.getEvents(forceRefresh: true);
                     },
                     child: const Text(
-                      'Listo / Volver a Eventos',
+                      'Finalizar',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14.5,
@@ -1133,6 +1025,98 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     return list.join(' & ');
   }
 
+  Widget _buildTextSuggestionField({
+    required TextEditingController controller,
+    required List<String> options,
+    required IconData prefixIcon,
+    required ValueChanged<String> onChanged,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = ThemeService.cardBg(context);
+    final borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final mutedColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    return RawAutocomplete<String>(
+      textEditingController: controller,
+      optionsBuilder: (value) {
+        final query = value.text.trim().toLowerCase();
+        if (query.isEmpty) return options;
+        return options.where((option) => option.toLowerCase().contains(query));
+      },
+      onSelected: onChanged,
+      fieldViewBuilder: (context, fieldController, focusNode, onFieldSubmitted) {
+        return TextField(
+          controller: fieldController,
+          focusNode: focusNode,
+          onChanged: onChanged,
+          style: TextStyle(
+            fontSize: 14,
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+          ),
+          decoration: InputDecoration(
+            hintText: 'Escribe o despliega las opciones...',
+            hintStyle: TextStyle(fontSize: 13, color: mutedColor),
+            prefixIcon: Icon(prefixIcon, size: 18, color: mutedColor),
+            suffixIcon: IconButton(
+              tooltip: 'Mostrar opciones',
+              onPressed: () => focusNode.requestFocus(),
+              icon: Icon(Icons.keyboard_arrow_down_rounded, color: mutedColor),
+            ),
+            filled: true,
+            fillColor: cardBg,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: ThemeService.primaryColor(context), width: 1.4),
+            ),
+          ),
+        );
+      },
+      optionsViewBuilder: (context, onOptionSelected, optionItems) {
+        final visibleOptions = optionItems.toList();
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 8,
+            color: cardBg,
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: MediaQuery.sizeOf(context).width - 48,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  shrinkWrap: true,
+                  itemCount: visibleOptions.length,
+                  itemBuilder: (context, index) {
+                    final option = visibleOptions[index];
+                    return InkWell(
+                      onTap: () => onOptionSelected(option),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        child: Text(
+                          option,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildStepperHeader() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mintGreen = ThemeService.primaryColor(context);
@@ -1187,67 +1171,38 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         children: [
           Row(
             children: [
-              InkWell(
-                onTap: () => setState(() => _currentStep = 0),
-                borderRadius: BorderRadius.circular(20),
-                child: buildCircle(0, '1'),
-              ),
-              Expanded(
-                child: Container(
-                  height: 2.5,
-                  color: _currentStep >= 1 ? mintGreen : inactiveLine,
+              for (var step = 0; step < 5; step++) ...[
+                InkWell(
+                  onTap: () {
+                    if (step == 0 || widget.eventToEdit != null ||
+                        (step == 1 && _titleController.text.trim().isNotEmpty) ||
+                        (step >= 2 && _titleController.text.trim().isNotEmpty) ||
+                        (step >= 4 && _titleController.text.trim().isNotEmpty && (_hasManana || _hasTarde || _hasNoche))) {
+                      setState(() => _currentStep = step);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: buildCircle(step, '${step + 1}'),
                 ),
-              ),
-              InkWell(
-                onTap: () {
-                  if (widget.eventToEdit != null || _titleController.text.trim().isNotEmpty) {
-                    setState(() => _currentStep = 1);
-                  }
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: buildCircle(1, '2'),
-              ),
-              Expanded(
-                child: Container(
-                  height: 2.5,
-                  color: _currentStep >= 2 ? mintGreen : inactiveLine,
-                ),
-              ),
-              InkWell(
-                onTap: () {
-                  if (widget.eventToEdit != null || (_titleController.text.trim().isNotEmpty && (_hasManana || _hasTarde || _hasNoche))) {
-                    setState(() => _currentStep = 2);
-                  }
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: buildCircle(2, '3'),
-              ),
+                if (step < 4)
+                  Expanded(
+                    child: Container(
+                      height: 2.5,
+                      color: _currentStep > step ? mintGreen : inactiveLine,
+                    ),
+                  ),
+              ],
             ],
           ),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              InkWell(
-                onTap: () => setState(() => _currentStep = 0),
-                child: buildLabel(0, '1. INFO'),
-              ),
-              InkWell(
-                onTap: () {
-                  if (widget.eventToEdit != null || _titleController.text.trim().isNotEmpty) {
-                    setState(() => _currentStep = 1);
-                  }
-                },
-                child: buildLabel(1, '2. TURNOS'),
-              ),
-              InkWell(
-                onTap: () {
-                  if (widget.eventToEdit != null || (_titleController.text.trim().isNotEmpty && (_hasManana || _hasTarde || _hasNoche))) {
-                    setState(() => _currentStep = 2);
-                  }
-                },
-                child: buildLabel(2, '3. CIERRE'),
-              ),
+              buildLabel(0, '1. INFO'),
+              buildLabel(1, '2. TIPO'),
+              buildLabel(2, '3. LUGAR'),
+              buildLabel(3, '4. TURNOS'),
+              buildLabel(4, '5. CIERRE'),
             ],
           ),
         ],
@@ -1255,68 +1210,9 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
   }
 
-  Widget _buildTypeQuickButton({
-    required EventType type,
-    required String label,
-    required IconData icon,
-  }) {
-    final isSelected = !_isCustomType && _selectedType == type;
-    const mintGreen = Color(0xFF10B981);
-    const darkGreen = Color(0xFF064E3B);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() {
-          _selectedType = type;
-          _isCustomType = false;
-        }),
-        borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? mintGreen
-                : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? mintGreen
-                  : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 17,
-                color: isSelected ? darkGreen : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)),
-              ),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected ? darkGreen : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildShiftCardNew({
     required String title,
-    required String subtitle,
+    String? subtitle,
     required IconData icon,
     required Color iconBgColor,
     required bool isEnabled,
@@ -1367,13 +1263,14 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
                     ),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    if (subtitle != null && subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1547,7 +1444,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 1. STEPPER CONECTOR SUPERIOR (1. INFO ── 2. TURNOS ── 3. CIERRE)
+                  // 1. STEPPER CONECTOR SUPERIOR (1. INFO â”€â”€ 2. TURNOS â”€â”€ 3. CIERRE)
                   _buildStepperHeader(),
                   const SizedBox(height: 10),
 
@@ -1556,127 +1453,57 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     // ==========================================
                     // --- PASO 1: INFO ---
                     // ==========================================
-                    // Header Card
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: cardBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF064E3B).withValues(alpha: 0.4),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(Icons.calendar_today_rounded, color: mintGreen, size: 22),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Programación de Evento IIAP',
-                                        style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF064E3B).withValues(alpha: 0.6),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.5)),
-                                      ),
-                                      child: const Text(
-                                        'Oficial',
-                                        style: TextStyle(
-                                          color: mintGreen,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                const Text(
-                                  'Código QR institucional con validación biométrica...',
-                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // FOTO DE PORTADA DEL EVENTO (CON PERSISTENCIA)
+                    // Foto de portada con acción siempre visible y separada de la vista previa.
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Foto de Portada del Evento',
+                          'Foto de Portada',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: isDark ? Colors.white : const Color(0xFF0F172A),
                           ),
                         ),
-                        if (_eventImageUrl != null)
-                          InkWell(
-                            onTap: _showImageOptions,
-                            child: const Text(
-                              'Cambiar Foto',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF34D399)),
-                            ),
+                        TextButton.icon(
+                          onPressed: _showImageOptions,
+                          icon: const Icon(Icons.photo_camera_back_outlined, size: 17),
+                          label: Text(_eventImageUrl == null ? 'Agregar foto' : 'Cambiar foto'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: mintGreen,
+                            visualDensity: VisualDensity.compact,
                           ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),
-                    InkWell(
-                      onTap: _showImageOptions,
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        height: 160,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: _eventImageUrl != null ? mintGreen : cardBorder,
-                            width: _eventImageUrl != null ? 1.5 : 1,
+                      child: InkWell(
+                        onTap: _eventImageUrl == null ? _showImageOptions : null,
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          height: 160,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: _eventImageUrl != null ? mintGreen : cardBorder,
+                              width: _eventImageUrl != null ? 1.5 : 1,
+                            ),
                           ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(15),
                           child: _eventImageUrl != null
                               ? Stack(
                                   fit: StackFit.expand,
                                   children: [
+                                    // Imagen de portada
                                     GestureDetector(
                                       onTap: () => EventImageWidget.showFullScreen(
-                                        context,
-                                        _eventImageUrl,
+                                        context, _eventImageUrl,
                                         title: _titleController.text.trim().isNotEmpty
                                             ? _titleController.text.trim()
-                                            : 'Vista previa de la imagen',
+                                            : 'Vista previa',
                                       ),
                                       child: MouseRegion(
                                         cursor: SystemMouseCursors.click,
@@ -1689,20 +1516,19 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                         ),
                                       ),
                                     ),
+                                    // Overlay gradiente inferior
                                     IgnorePointer(
                                       child: Container(
                                         decoration: BoxDecoration(
                                           gradient: LinearGradient(
                                             begin: Alignment.topCenter,
                                             end: Alignment.bottomCenter,
-                                            colors: [
-                                              Colors.transparent,
-                                              Colors.black.withValues(alpha: 0.65),
-                                            ],
+                                            colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)],
                                           ),
                                         ),
                                       ),
                                     ),
+                                    // Fila inferior: indicador + botones profesionales
                                     Positioned(
                                       bottom: 10,
                                       left: 12,
@@ -1712,16 +1538,27 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                         children: [
                                           const Row(
                                             children: [
-                                              Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 16),
+                                              Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 15),
                                               SizedBox(width: 5),
-                                              Text('Foto vinculada al evento', style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold)),
+                                              Text('Foto vinculada', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
                                             ],
                                           ),
-                                          IconButton(
-                                            padding: EdgeInsets.zero,
-                                            constraints: const BoxConstraints(),
-                                            icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFF87171), size: 20),
-                                            onPressed: () => setState(() => _eventImageUrl = null),
+                                          Row(
+                                            children: [
+                                              // Botón Quitar
+                                              GestureDetector(
+                                                onTap: () => setState(() => _eventImageUrl = null),
+                                                child: Container(
+                                                  padding: const EdgeInsets.all(5),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFEF4444).withValues(alpha: 0.22),
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.5)),
+                                                  ),
+                                                  child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFCA5A5), size: 15),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       ),
@@ -1741,58 +1578,17 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                     ),
                                     const SizedBox(height: 8),
                                     const Text(
-                                      'Subir Foto de Portada (Opcional)',
+                                      'Foto de Portada (Opcional)',
                                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                                     ),
                                     const SizedBox(height: 2),
                                     const Text(
-                                      'Cámara o galería de fotos',
+                                      'Toca para subir desde galería o cámara',
                                       style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
                                     ),
                                   ],
                                 ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    // ORGANIZADOR / CREADOR DEL EVENTO
-                    Row(
-                      children: [
-                        Text(
-                          'Organizador / Creador del Evento',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Text('*', style: TextStyle(color: mintGreen, fontWeight: FontWeight.bold, fontSize: 16)),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: cardBorder),
-                      ),
-                      child: TextFormField(
-                        controller: _createdByNameController,
-                        style: TextStyle(fontSize: 14, color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.person_outline_rounded, color: Color(0xFF64748B), size: 20),
-                          hintText: 'Nombre del organizador o responsable',
-                          hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'El organizador o creador del evento es obligatorio';
-                          }
-                          return null;
-                        },
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -1821,7 +1617,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       child: TextFormField(
                         controller: _titleController,
                         style: TextStyle(fontSize: 14, color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           prefixIcon: Icon(Icons.text_fields_rounded, color: Color(0xFF64748B), size: 20),
                           hintText: 'Taller Institucional de Asistencia y Gestión',
                           hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
@@ -1838,11 +1634,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     ),
                     const SizedBox(height: 18),
 
-                    // TIPO DE EVENTO
+                    // CREADOR DEL EVENTO (nuevo campo)
                     Row(
                       children: [
                         Text(
-                          'Tipo de Evento',
+                          'Creador del Evento',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1851,292 +1647,40 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                         ),
                         const SizedBox(width: 4),
                         const Text('*', style: TextStyle(color: mintGreen, fontWeight: FontWeight.bold, fontSize: 16)),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF064E3B).withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
-                          ),
-                          child: const Text(
-                            'Selector Dinámico',
-                            style: TextStyle(color: mintGreen, fontSize: 10.5, fontWeight: FontWeight.bold),
-                          ),
-                        ),
                       ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Nombre del responsable u organizador oficial del evento',
+                      style: TextStyle(fontSize: 11.5, color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
                     ),
                     const SizedBox(height: 8),
-                    InkWell(
-                      onTap: _openEventTypeSelector,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: cardBorder),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: cardBorder),
+                      ),
+                      child: TextFormField(
+                        controller: _creatorController,
+                        style: TextStyle(fontSize: 14, color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                        decoration: InputDecoration(
+                          prefixIcon: Icon(Icons.person_rounded, color: Color(0xFF64748B), size: 20),
+                          hintText: 'Nombre del organizador o responsable...',
+                          hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                _isCustomType ? Icons.edit_note_rounded : _getTypeIcon(_selectedType),
-                                color: mintGreen,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _isCustomType
-                                        ? (_customTypeController.text.trim().isNotEmpty
-                                            ? _customTypeController.text.trim()
-                                            : 'Personalizado')
-                                        : _selectedType.displayName,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _isCustomType
-                                        ? 'Tipo personalizado de evento'
-                                        : 'Toca para cambiar la categoría del evento',
-                                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF94A3B8), size: 24),
-                          ],
-                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'El creador del evento es obligatorio';
+                          }
+                          return null;
+                        },
                       ),
                     ),
-                    if (_isCustomType) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: cardBorder),
-                        ),
-                        child: TextFormField(
-                          controller: _customTypeController,
-                          style: TextStyle(fontSize: 14, color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.edit_note_rounded, color: Color(0xFF10B981), size: 20),
-                            hintText: 'Ej. Simposio Amazónico, Feria Científica...',
-                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                          ),
-                          onChanged: (_) => setState(() {}),
-                          validator: (value) {
-                            if (_isCustomType && (value == null || value.trim().isEmpty)) {
-                              return 'Escribe el nombre del tipo de evento personalizado';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        _buildTypeQuickButton(
-                          type: EventType.CAPACITACION,
-                          label: 'Capacitación',
-                          icon: Icons.school_outlined,
-                        ),
-                        const SizedBox(width: 8),
-                        _buildTypeQuickButton(
-                          type: EventType.REUNION,
-                          label: 'Reunión de Coord.',
-                          icon: Icons.handshake_outlined,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        _buildTypeQuickButton(
-                          type: EventType.INSTITUCIONAL,
-                          label: 'Seminario IIAP',
-                          icon: Icons.account_balance_outlined,
-                        ),
-                        const SizedBox(width: 8),
-                        _buildTypeQuickButton(
-                          type: EventType.TALLER,
-                          label: 'Taller de Campo',
-                          icon: Icons.science_outlined,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-
-                    // UNIDAD ORGANIZATIVA (UO)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Unidad Organizativa (UO)',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Text('*', style: TextStyle(color: mintGreen, fontWeight: FontWeight.bold, fontSize: 16)),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF064E3B).withValues(alpha: 0.4),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.security_rounded, size: 11, color: mintGreen),
-                                SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    'Admin IIAP: Acceso Total',
-                                    style: TextStyle(color: mintGreen, fontSize: 10, fontWeight: FontWeight.bold),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      onTap: _openUoSelector,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: cardBorder),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF064E3B).withValues(alpha: 0.35),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(Icons.domain_rounded, color: mintGreen, size: 22),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _uoController.text.isNotEmpty ? _uoController.text : 'Seleccionar Unidad...',
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  const Text(
-                                    'Sede Central Iquitos • 14 sedes y direcciones',
-                                    style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B), size: 22),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_isCustomUo) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: cardBorder),
-                        ),
-                        child: TextFormField(
-                          controller: _uoController,
-                          style: TextStyle(fontSize: 13.5, color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.edit_note_rounded, color: Color(0xFFF59E0B), size: 20),
-                            hintText: 'Escribe el nombre de la Unidad personalizada...',
-                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 26),
-
-                    if (isEdit) ...[
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF10B981),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 15),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          ),
-                          onPressed: _isSubmitting ? null : _handleSave,
-                          icon: _isSubmitting
-                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Icon(Icons.save_rounded, size: 19),
-                          label: const Text(
-                            'Guardar Cambios del Evento',
-                            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-
-                    // BOTÓN CONTINUAR A SEDES & HORARIOS
+                    const SizedBox(height: 22),
+                    // BOTÓN CONTINUAR AL PASO 2 (Tipo + UO)
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
@@ -2158,13 +1702,23 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                             );
                             return;
                           }
+                          if (_creatorController.text.trim().isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Por favor, ingresa el nombre del creador del evento.'),
+                                backgroundColor: Color(0xFFDC2626),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            return;
+                          }
                           setState(() => _currentStep = 1);
                         },
                         child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              'Continuar',
+                              'Siguiente',
                               style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: darkGreen),
                             ),
                             SizedBox(width: 8),
@@ -2175,7 +1729,137 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     ),
                   ] else if (_currentStep == 1) ...[
                     // ==========================================
-                    // --- PASO 2: TURNOS --- (Idéntico a Imagen 1)
+                    // --- PASO 2 (NUEVO): TIPO DE CAPACITACIÓN + UNIDAD ORGANIZATIVA ---
+                    // ==========================================
+                    // Tipo de capacitación
+                    Row(
+                      children: [
+                        Text(
+                          'Tipo de capacitación',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Text('*', style: TextStyle(color: mintGreen, fontWeight: FontWeight.bold, fontSize: 16)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    _buildTextSuggestionField(
+                      controller: _customTypeController,
+                      options: EventType.values.map((type) => type.displayName).toList(),
+                      prefixIcon: Icons.sell_outlined,
+                      onChanged: (value) {
+                        setState(() {
+                          EventType? selectedType;
+                          for (final type in EventType.values) {
+                            if (type.displayName.toLowerCase() == value.trim().toLowerCase()) {
+                              selectedType = type;
+                              break;
+                            }
+                          }
+                          if (selectedType != null) {
+                            _selectedType = selectedType;
+                            _isCustomType = false;
+                          } else {
+                            _selectedType = EventType.OTRO;
+                            _isCustomType = value.trim().isNotEmpty;
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 18),
+                    // Unidad Organizativa
+                    Row(
+                      children: [
+                        Text(
+                          'Unidad Organizativa (UO)',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Text('*', style: TextStyle(color: mintGreen, fontWeight: FontWeight.bold, fontSize: 16)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    _buildTextSuggestionField(
+                      controller: _uoController,
+                      options: _uoOficiales,
+                      prefixIcon: Icons.sell_outlined,
+                      onChanged: (value) {
+                        setState(() {
+                          _isCustomUo = !_uoOficiales.any(
+                            (uo) => uo.toLowerCase() == value.trim().toLowerCase(),
+                          );
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 26),
+
+                    // Botones Paso 2
+                    Row(
+                      children: [
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                            side: BorderSide(color: cardBorder),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          ),
+                          onPressed: () => setState(() => _currentStep = 0),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.arrow_back_rounded, size: 16),
+                              SizedBox(width: 6),
+                              Text('Atrás', style: TextStyle(fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: themePrimary,
+                              foregroundColor: isDark ? Colors.white : Colors.black,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 15),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            ),
+                            onPressed: () {
+                              if (_customTypeController.text.trim().isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Selecciona o escribe el tipo de capacitación.')),
+                                );
+                                return;
+                              }
+                              if (_uoController.text.trim().isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Selecciona o escribe la Unidad Organizativa.')),
+                                );
+                                return;
+                              }
+                              setState(() => _currentStep = 2);
+                            },
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text('Siguiente', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: darkGreen)),
+                                SizedBox(width: 6),
+                                Icon(Icons.arrow_forward_rounded, color: darkGreen, size: 16),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (_currentStep == 2) ...[
+                    // ==========================================
+                    // --- PASO 3: UBICACIÓN Y VIGENCIA ---
                     // ==========================================
                     // Header Card
                     Container(
@@ -2201,7 +1885,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Configuración Espacial y Temporal',
+                                  'Ubicación y fechas del evento',
                                   style: TextStyle(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.bold,
@@ -2209,7 +1893,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                 ),
                                 SizedBox(height: 2),
                                 Text(
-                                  'Define la sede física, enlaces virtuales y los horarios...',
+                                  'Indica dónde y cuándo se realizará el evento.',
                                   style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -2254,9 +1938,19 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       child: TextFormField(
                         controller: _locationController,
                         style: TextStyle(fontSize: 14, color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           prefixIcon: Icon(Icons.location_on_rounded, color: mintGreen, size: 20),
-                          suffixIcon: Icon(Icons.map_outlined, color: Color(0xFF64748B), size: 20),
+                          suffixIcon: PopupMenuButton<String>(
+                            tooltip: 'Ubicaciones sugeridas',
+                            icon: const Icon(Icons.map_outlined, color: Color(0xFF64748B), size: 20),
+                            onSelected: (location) => setState(() => _locationController.text = location),
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(value: 'IIAP - Sede Central', child: Text('IIAP - Sede Central')),
+                              PopupMenuItem(value: 'Auditorio Principal', child: Text('Auditorio Principal')),
+                              PopupMenuItem(value: 'Sala de Capacitaciones', child: Text('Sala de Capacitaciones')),
+                              PopupMenuItem(value: 'Virtual', child: Text('Virtual')),
+                            ],
+                          ),
                           hintText: 'IIAP - Sede Central, Auditorio Principal...',
                           hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
                           border: InputBorder.none,
@@ -2265,20 +1959,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    // Sugerencias rápidas con chips
-                    const Text('Sugerencias rápidas:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _buildQuickLocChip('IIAP - Sede Central', Icons.business_rounded),
-                        _buildQuickLocChip('Auditorio Principal', Icons.meeting_room_rounded),
-                        _buildQuickLocChip('Sala de Capacitaciones', Icons.groups_rounded),
-                        _buildQuickLocChip('Virtual (Meet)', Icons.videocam_rounded),
-                        _buildQuickLocChip('Virtual (Zoom)', Icons.headset_mic_rounded),
-                      ],
-                    ),
                     const SizedBox(height: 20),
 
                     // VIGENCIA DEL EVENTO
@@ -2393,13 +2073,49 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     ),
                     const SizedBox(height: 20),
 
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: mintGreen,
+                          foregroundColor: darkGreen,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        onPressed: () {
+                          if (_locationController.text.trim().isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Por favor, indica la ubicación del evento.'),
+                                backgroundColor: Color(0xFFDC2626),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            return;
+                          }
+                          setState(() => _currentStep = 3);
+                        },
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text('Siguiente', style: TextStyle(fontWeight: FontWeight.bold)),
+                            SizedBox(width: 8),
+                            Icon(Icons.arrow_forward_rounded, size: 18),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+] else if (_currentStep == 3) ...[
                     // TURNOS Y HORARIOS INDEPENDIENTES
                     Row(
                       children: [
                         const Icon(Icons.access_time_rounded, size: 18, color: mintGreen),
                         const SizedBox(width: 6),
                         Text(
-                          'Turnos y Horarios Independientes',
+                          'Turnos y Horarios',
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.bold,
@@ -2408,17 +2124,16 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Puedes activar 1 solo turno, 2 turnos o los 3 turnos en el mismo evento:',
-                      style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
-                    ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Puedes activar uno, dos o los tres turnos.',
+                                  style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                                ),
                     const SizedBox(height: 12),
 
                     // Turno Mañana
                     _buildShiftCardNew(
                       title: 'Turno Mañana',
-                      subtitle: 'Jornada matutina protocolar',
                       icon: Icons.wb_sunny_rounded,
                       iconBgColor: const Color(0xFF10B981),
                       isEnabled: _hasManana,
@@ -2440,7 +2155,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     // Turno Tarde
                     _buildShiftCardNew(
                       title: 'Turno Tarde',
-                      subtitle: 'Jornada vespertina técnica',
                       icon: Icons.wb_twilight_rounded,
                       iconBgColor: const Color(0xFFF59E0B),
                       isEnabled: _hasTarde,
@@ -2462,7 +2176,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     // Turno Noche
                     _buildShiftCardNew(
                       title: 'Turno Noche',
-                      subtitle: 'Jornada nocturna / Clausura',
                       icon: Icons.nights_stay_rounded,
                       iconBgColor: const Color(0xFF6366F1),
                       isEnabled: _hasNoche,
@@ -2538,7 +2251,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       const SizedBox(height: 12),
                     ],
 
-                    // BOTONES INFERIORES DEL PASO 2
+                    // BOTONES INFERIORES DEL PASO 3
                     Row(
                       children: [
                         OutlinedButton(
@@ -2548,7 +2261,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
-                          onPressed: () => setState(() => _currentStep = 0),
+                          onPressed: () => setState(() => _currentStep = 2),
                           child: const Row(
                             children: [
                               Icon(Icons.arrow_back_rounded, size: 16),
@@ -2578,13 +2291,13 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                 );
                                 return;
                               }
-                              setState(() => _currentStep = 2);
+                              setState(() => _currentStep = 4);
                             },
                             child: const Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  'Ir al Cierre',
+                                  'Siguiente',
                                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: darkGreen),
                                 ),
                                 SizedBox(width: 6),
@@ -2597,11 +2310,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     ),
                   ] else ...[
                     // ==========================================
-                    // --- PASO 3: CIERRE --- (Idéntico a Imagen 2)
+                    // --- PASO 5: CIERRE ---
                     // ==========================================
-                    // Card Resumen Ejecutivo Superior
+                    // Resumen del evento
                     Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: cardBg,
                         borderRadius: BorderRadius.circular(18),
@@ -2610,25 +2323,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Container(width: 6, height: 6, decoration: const BoxDecoration(color: mintGreen, shape: BoxShape.circle)),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'RESUMEN EJECUTIVO',
-                                style: TextStyle(color: mintGreen, fontSize: 10.5, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                              ),
-                              const Spacer(),
-                              const Row(
-                                children: [
-                                  Icon(Icons.lock_outline_rounded, size: 12, color: Color(0xFF94A3B8)),
-                                  SizedBox(width: 4),
-                                  Text('Listo para sellar', style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
                           Row(
                             children: [
                               Container(
@@ -2645,7 +2339,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _titleController.text.isNotEmpty ? _titleController.text : 'Taller Institucional',
+                                      _titleController.text.trim(),
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,
@@ -2656,7 +2350,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '📍 ${_locationController.text}  •  ${_formatDate(_startDate)} (${_activeShiftsSummary()})',
+                                      '${_locationController.text.trim()}  •  ${_formatDate(_startDate)}  •  ${_activeShiftsSummary()}',
                                       style: const TextStyle(fontSize: 11.5, color: mintGreen),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -2669,7 +2363,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
 
                     // DESCRIPCIÓN Y AGENDA OFICIAL
                     Row(
@@ -2689,29 +2383,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    // Chips rápidos de plantilla
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _buildTemplateChip(
-                          label: 'Plantilla Temario',
-                          icon: Icons.view_headline_rounded,
-                          template: '• Presentación y bienvenida institucional\n• Objetivos de la jornada de capacitación\n• Mesa redonda y preguntas',
-                        ),
-                        _buildTemplateChip(
-                          label: 'Horarios clave',
-                          icon: Icons.schedule_rounded,
-                          template: '• ${_activeShiftsSummary()}: Acreditación e ingreso con QR\n• Sesión práctica y entrega de constancias',
-                        ),
-                        _buildTemplateChip(
-                          label: 'Requisitos',
-                          icon: Icons.checklist_rounded,
-                          template: '• Portar DNI para validación en puerta\n• Asistencia puntual en los turnos seleccionados',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
                     Container(
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF0B131E) : const Color(0xFFF8FAFC),
@@ -2720,7 +2391,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       ),
                       child: TextFormField(
                         controller: _descriptionController,
-                        maxLines: 4,
+                        minLines: 3,
+                        maxLines: 5,
                         style: TextStyle(fontSize: 13, color: isDark ? Colors.white : const Color(0xFF0F172A)),
                         decoration: const InputDecoration(
                           hintText: 'Detalla los objetivos, ponentes, requisitos o temas a tratar en la sesión institucional...',
@@ -2730,7 +2402,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
 
                     // CONTROL QR INSTITUCIONAL DINÁMICO
                     Container(
@@ -2740,245 +2412,46 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: cardBorder),
                       ),
-                      child: Column(
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: mintGreen.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(Icons.qr_code_scanner_rounded, color: mintGreen, size: 22),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Control QR Institucional Dinámico',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13.5,
-                                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    const Text(
-                                      'Permite a los asistentes escanear el QR proyectado y quedar registrados al instante con validación biométrica o DNI.',
-                                      style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8), height: 1.3),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Switch.adaptive(
-                                value: _requiresAttendance,
-                                activeTrackColor: mintGreen,
-                                onChanged: (val) => setState(() => _requiresAttendance = val),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          InkWell(
-                            onTap: () => setState(() => _allowWebRegistration = !_allowWebRegistration),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF0B131E) : const Color(0xFFF1F5F9),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: _allowWebRegistration ? mintGreen.withValues(alpha: 0.4) : Colors.transparent,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.devices_rounded, size: 18, color: _allowWebRegistration ? mintGreen : const Color(0xFF64748B)),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Registro externo vía Web móvil',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: _allowWebRegistration ? (isDark ? Colors.white : const Color(0xFF0F172A)) : const Color(0xFF94A3B8),
-                                          ),
-                                        ),
-                                        const Text(
-                                          'Sin descarga de App requerida (Público general)',
-                                          style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 22,
-                                    height: 22,
-                                    decoration: BoxDecoration(
-                                      color: _allowWebRegistration ? mintGreen : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: _allowWebRegistration ? mintGreen : const Color(0xFF64748B),
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    child: _allowWebRegistration
-                                        ? const Icon(Icons.check, size: 15, color: darkGreen)
-                                        : null,
-                                  ),
-                                ],
-                              ),
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: mintGreen.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
                             ),
+                            child: const Icon(Icons.qr_code_scanner_rounded, color: mintGreen, size: 22),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Control QR Institucional Dinámico',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13.5,
+                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Permite registrar la asistencia mediante el QR del evento.',
+                                  style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8), height: 1.3),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch.adaptive(
+                            value: _requiresAttendance,
+                            activeTrackColor: mintGreen,
+                            onChanged: (val) => setState(() => _requiresAttendance = val),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 18),
-
-                    // AJUSTES OPERATIVOS Y PROTOCOLO
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: cardBorder),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: const [
-                              Icon(Icons.tune_rounded, size: 18, color: mintGreen),
-                              SizedBox(width: 8),
-                              Text('Ajustes Operativos y Protocolo', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              const Text('Capacidad de Sala / Aforo', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
-                              const Spacer(),
-                              Text(
-                                _maxCapacity == null ? 'Ilimitado' : '$_maxCapacity personas',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: _maxCapacity == null ? mintGreen : const Color(0xFF38BDF8),
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () => setState(() => _maxCapacity = null),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 9),
-                                    decoration: BoxDecoration(
-                                      color: _maxCapacity == null
-                                          ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0))
-                                          : (isDark ? const Color(0xFF0B131E) : const Color(0xFFF8FAFC)),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: _maxCapacity == null ? mintGreen.withValues(alpha: 0.6) : cardBorder,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.all_inclusive_rounded, size: 15, color: _maxCapacity == null ? mintGreen : const Color(0xFF94A3B8)),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Sin Límite',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: _maxCapacity == null ? (isDark ? Colors.white : const Color(0xFF0F172A)) : const Color(0xFF94A3B8),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: InkWell(
-                                  onTap: _showCapacityPicker,
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 9),
-                                    decoration: BoxDecoration(
-                                      color: _maxCapacity != null
-                                          ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0))
-                                          : (isDark ? const Color(0xFF0B131E) : const Color(0xFFF8FAFC)),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: _maxCapacity != null ? const Color(0xFF38BDF8) : cardBorder,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.group_outlined, size: 15, color: _maxCapacity != null ? const Color(0xFF38BDF8) : const Color(0xFF94A3B8)),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          _maxCapacity != null ? 'Cupo: $_maxCapacity' : 'Establecer Cupo',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: _maxCapacity != null ? const Color(0xFF38BDF8) : const Color(0xFF94A3B8),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          const Divider(height: 1),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(Icons.workspace_premium_outlined, color: Color(0xFFF59E0B), size: 20),
-                              ),
-                              const SizedBox(width: 10),
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Certificado de Asistencia Digital', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
-                                    Text('Generar constancia PDF al marcar salida', style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
-                                  ],
-                                ),
-                              ),
-                              Switch.adaptive(
-                                value: _generateCertificate,
-                                activeTrackColor: mintGreen,
-                                onChanged: (val) => setState(() => _generateCertificate = val),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
 
                     // BOTÓN PRINCIPAL: PUBLICAR / ACTUALIZAR EVENTO OFICIAL
                     SizedBox(
@@ -2987,35 +2460,23 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: themePrimary,
                           foregroundColor: isDark ? Colors.white : Colors.black,
-                          elevation: 3,
-                          shadowColor: mintGreen.withValues(alpha: 0.4),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
                         onPressed: _isSubmitting ? null : _handleSave,
                         child: _isSubmitting
-                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2, color: darkGreen))
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    widget.eventToEdit != null ? Icons.save_rounded : Icons.rocket_launch_rounded,
-                                    color: isDark ? Colors.white : Colors.black,
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    widget.eventToEdit != null ? 'Guardar Cambios del Evento' : 'Publicar Evento Oficial',
-                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: isDark ? Colors.white : Colors.black),
-                                  ),
-                                ],
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Text(
+                                widget.eventToEdit != null ? 'Guardar Cambios' : 'Publicar Evento',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
                               ),
                       ),
                     ),
                     const SizedBox(height: 12),
                     Center(
                       child: TextButton.icon(
-                        onPressed: () => setState(() => _currentStep = 1),
+                        onPressed: () => setState(() => _currentStep = 3),
                         icon: const Icon(Icons.arrow_back_rounded, size: 16, color: Color(0xFF94A3B8)),
                         label: const Text(
                           'Volver a Turnos',
@@ -3025,7 +2486,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     ),
                   ],
 
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 20),
                 ],
               ),
             ),
@@ -3038,70 +2499,4 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     );
   }
 
-  Widget _buildQuickLocChip(String label, IconData icon) {
-    final isSelected = _locationController.text.trim().toLowerCase() == label.toLowerCase();
-    const mintGreen = Color(0xFF34D399);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return InkWell(
-      onTap: () => setState(() => _locationController.text = label),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? const Color(0xFF064E3B).withValues(alpha: 0.5)
-              : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected ? mintGreen : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: isSelected ? mintGreen : const Color(0xFF94A3B8)),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? mintGreen : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTemplateChip({required String label, required IconData icon, required String template}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return InkWell(
-      onTap: () {
-        final current = _descriptionController.text.trim();
-        setState(() {
-          _descriptionController.text = current.isEmpty ? template : '$current\n\n$template';
-        });
-      },
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13, color: const Color(0xFF34D399)),
-            const SizedBox(width: 5),
-            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-          ],
-        ),
-      ),
-    );
-  }
 }
