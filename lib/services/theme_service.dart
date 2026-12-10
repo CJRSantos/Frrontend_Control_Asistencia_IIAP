@@ -203,7 +203,15 @@ class ThemeService {
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    themeModeNotifier.value = ThemeMode.dark;
+    final savedMode = _prefs?.getString(_keyThemeMode);
+    themeModeNotifier.value = switch (savedMode) {
+      'light' => ThemeMode.light,
+      'auto' => ThemeMode.system,
+      'dark' => ThemeMode.dark,
+      _ => (_prefs?.getBool(_keyDarkMode) == false)
+          ? ThemeMode.light
+          : ThemeMode.dark,
+    };
 
     final savedAccent = _prefs?.getString(_keyAccentColor);
     accentColorNotifier.value = AppAccentColor.fromId(savedAccent ?? 'green');

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../utils/responsive.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../models/user_model.dart';
@@ -9,6 +11,8 @@ import '../../services/auth_service.dart';
 import '../../services/users_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
+import '../../services/connectivity_service.dart';
+import '../../services/notification_service.dart';
 import '../../services/api_client.dart';
 import '../../widgets/photo_viewer_dialog.dart';
 import '../../widgets/app_cached_avatar.dart';
@@ -27,6 +31,8 @@ class ProfileTab extends StatefulWidget {
 
 class _ProfileTabState extends State<ProfileTab> {
   final ImagePicker _picker = ImagePicker();
+  String _selectedOfficeModality = 'Híbrido';
+  String _selectedOfficeLocation = 'Oficina Central - Piso 4';
 
   @override
   void initState() {
@@ -37,6 +43,18 @@ class _ProfileTabState extends State<ProfileTab> {
   Future<void> _refreshProfile() async {
     try {
       await AuthService.getProfile();
+      final user = StorageService.currentUser;
+      if (user != null) {
+        final prefs = await SharedPreferences.getInstance();
+        final modality = prefs.getString('office_modality_${user.id}');
+        final location = prefs.getString('office_location_${user.id}');
+        if (mounted) {
+          setState(() {
+            if (modality != null && modality.isNotEmpty) _selectedOfficeModality = modality;
+            if (location != null && location.isNotEmpty) _selectedOfficeLocation = location;
+          });
+        }
+      }
       if (mounted) {
         setState(() {});
       }
@@ -49,9 +67,10 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   String _detectDocumentType(String? doc) {
-    if (doc == null || doc.trim().isEmpty) return 'DNI';
+    if (doc == null || doc.trim().isEmpty) return 'CC';
     final clean = doc.replaceAll(RegExp(r'''['"\s]'''), '').trim();
     if (RegExp(r'^\d{8}$').hasMatch(clean)) return 'DNI';
+    if (RegExp(r'^\d{9,10}$').hasMatch(clean)) return 'CC';
     if (RegExp(r'^[a-zA-Z0-9]{9}$').hasMatch(clean)) return 'CE';
     return 'Pasaporte';
   }
@@ -59,6 +78,7 @@ class _ProfileTabState extends State<ProfileTab> {
   String _getDocumentLabel(String? doc) {
     if (doc == null || doc.trim().isEmpty) return 'Documento';
     final type = _detectDocumentType(doc);
+    if (type == 'CC') return 'CC';
     if (type == 'CE') return 'CE';
     if (type == 'Pasaporte') return 'Pasaporte';
     return 'DNI';
@@ -145,6 +165,140 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _showEditOfficeDialog(UserModel user) async {
+    final controller = TextEditingController(text: user.office);
+    String? selectedArea = user.area.isEmpty ? null : user.area;
+    var isSaving = false;
+    final primary = ThemeService.primaryColor(context);
+    final areas = <String>{
+      if (selectedArea != null) selectedArea!,
+      'Diseño de Producto',
+      'Dirección General',
+      'Tecnologías de la Información (OTI)',
+      'Recursos Humanos',
+      'Administración y Finanzas',
+      'Investigación y Desarrollo',
+    }.toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final textColor = isDark ? Colors.white : const Color(0xFF102027);
+          final muted = isDark ? const Color(0xFF9BAAB5) : const Color(0xFF52636B);
+          final surface = isDark ? const Color(0xFF172127) : const Color(0xFFF1F4F4);
+          final border = isDark ? const Color(0xFF33464D) : const Color(0xFFCED8DA);
+          final isValid = controller.text.trim().isNotEmpty;
+
+          Future<void> saveOfficeRole() async {
+            if (!isValid || isSaving) return;
+            setDialogState(() => isSaving = true);
+            final success = await _updateProfileField(
+              user: user,
+              position: controller.text.trim(),
+              department: selectedArea,
+              fieldName: 'Rol en la oficina',
+            );
+            if (!ctx.mounted) return;
+            if (success) {
+              _closeProfileInputDialog(ctx);
+            } else {
+              setDialogState(() => isSaving = false);
+            }
+          }
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: SingleChildScrollView(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 390),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF101A1D) : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: border),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 24, offset: const Offset(0, 8))],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      Container(width: 34, height: 34, decoration: BoxDecoration(color: primary.withValues(alpha: 0.13), shape: BoxShape.circle), child: Icon(Icons.work_outline_rounded, color: primary, size: 17)),
+                      const SizedBox(width: 9),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Rol en la oficina', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w700)),
+                        Text('Cargo y equipo asignado', style: TextStyle(color: muted, fontSize: 10)),
+                      ])),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx),
+                        icon: Icon(Icons.close_rounded, size: 17, color: muted),
+                        style: IconButton.styleFrom(backgroundColor: surface, shape: const CircleBorder()),
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text('Cargo o puesto', style: TextStyle(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    TextField(
+                      controller: controller,
+                      autofocus: false,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => setDialogState(() {}),
+                      decoration: InputDecoration(
+                        hintText: 'Ej. Diseñadora de Producto',
+                        hintStyle: TextStyle(color: muted, fontSize: 10.5),
+                        filled: true,
+                        fillColor: surface,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: border)),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: primary, width: 1.2)),
+                      ),
+                      style: TextStyle(color: textColor, fontSize: 11),
+                    ),
+                    const SizedBox(height: 9),
+                    Text('Área o departamento', style: TextStyle(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    DropdownButtonFormField<String>(
+                      value: selectedArea,
+                      isExpanded: true,
+                      icon: Icon(Icons.keyboard_arrow_down_rounded, color: muted, size: 17),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: surface,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 0),
+                        constraints: const BoxConstraints(minHeight: 38, maxHeight: 40),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: border)),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: primary, width: 1.2)),
+                      ),
+                      style: TextStyle(color: textColor, fontSize: 10.5),
+                      hint: Text('Selecciona un área', style: TextStyle(color: muted, fontSize: 10.5)),
+                      items: areas.map((area) => DropdownMenuItem(value: area, child: Text(area, maxLines: 1, overflow: TextOverflow.ellipsis))).toList(),
+                      onChanged: isSaving ? null : (value) => setDialogState(() => selectedArea = value),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(child: TextButton(onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx), style: TextButton.styleFrom(backgroundColor: surface, foregroundColor: textColor, minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero), child: const Text('Cancelar', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
+                      const SizedBox(width: 8),
+                      Expanded(child: ElevatedButton(onPressed: isSaving || !isValid ? null : saveOfficeRole, style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white, disabledBackgroundColor: primary.withValues(alpha: 0.4), minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero), child: isSaving ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Guardar', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)))),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    controller.dispose();
+  }
+
+  Future<void> _showEditOfficeDialogLegacy(UserModel user) async {
     final controller = TextEditingController(text: user.office);
     bool isSaving = false;
     final primary = ThemeService.primaryColor(context);
@@ -383,6 +537,103 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _showEditAreaDialog(UserModel user) async {
+    final prefs = await SharedPreferences.getInstance();
+    final modalityKey = 'office_modality_${user.id}';
+    final locationKey = 'office_location_${user.id}';
+    String selectedModality = prefs.getString(modalityKey) ?? _selectedOfficeModality;
+    if (selectedModality.isEmpty) selectedModality = 'H\u00edbrido';
+    String? selectedOffice = prefs.getString(locationKey) ?? _selectedOfficeLocation;
+    var isSaving = false;
+    final primary = ThemeService.primaryColor(context);
+    final offices = <String>{
+      selectedOffice!,
+      'Oficina Central - Piso 4',
+      'Oficina Central - Piso 2',
+      'Sede Principal',
+    }.toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final text = isDark ? Colors.white : const Color(0xFF102027);
+          final muted = isDark ? const Color(0xFF9BAAB5) : const Color(0xFF52636B);
+          final fill = isDark ? const Color(0xFF172127) : const Color(0xFFF1F4F4);
+          final border = isDark ? const Color(0xFF33464D) : const Color(0xFFCED8DA);
+          const modalities = ['H\u00edbrido', 'Presencial', 'Remoto'];
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 390),
+              padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF101A1D) : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: border),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Container(width: 30, height: 30, decoration: BoxDecoration(color: primary.withValues(alpha: .12), shape: BoxShape.circle), child: Icon(Icons.apartment_rounded, color: primary, size: 16)),
+                  const SizedBox(width: 8),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Seleccionar oficina', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w700)),
+                    Text('Sede y modalidad de trabajo', style: TextStyle(color: muted, fontSize: 9)),
+                  ])),
+                  IconButton(visualDensity: VisualDensity.compact, constraints: const BoxConstraints.tightFor(width: 30, height: 30), padding: EdgeInsets.zero, onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx), icon: Icon(Icons.close_rounded, size: 16, color: muted), style: IconButton.styleFrom(backgroundColor: fill, shape: const CircleBorder())),
+                ]),
+                const SizedBox(height: 10),
+                Text('Sede principal', style: TextStyle(color: text, fontSize: 9.5, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                DropdownButtonFormField<String>(
+                  value: selectedOffice,
+                  isExpanded: true,
+                  icon: Icon(Icons.keyboard_arrow_down_rounded, color: muted, size: 16),
+                  decoration: InputDecoration(filled: true, fillColor: fill, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0), constraints: const BoxConstraints(minHeight: 35, maxHeight: 38), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: border)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: primary))),
+                  style: TextStyle(color: text, fontSize: 9.5),
+                  items: offices.map((office) => DropdownMenuItem(value: office, child: Text(office, maxLines: 1, overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: isSaving ? null : (value) => setDialogState(() => selectedOffice = value),
+                ),
+                const SizedBox(height: 9),
+                Text('Modalidad', style: TextStyle(color: text, fontSize: 9.5, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Row(children: modalities.map((option) {
+                  final selected = selectedModality == option;
+                  return Expanded(child: Padding(padding: EdgeInsets.only(right: option == modalities.last ? 0 : 5), child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: isSaving ? null : () => setDialogState(() => selectedModality = option),
+                    child: Container(height: 25, alignment: Alignment.center, decoration: BoxDecoration(color: selected ? primary : fill, borderRadius: BorderRadius.circular(20)), child: Text(option, style: TextStyle(color: selected ? Colors.white : text, fontSize: 8.5, fontWeight: selected ? FontWeight.w600 : FontWeight.w400))),
+                  )));
+                }).toList()),
+                const SizedBox(height: 11),
+                Row(children: [
+                  Expanded(child: TextButton(onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx), style: TextButton.styleFrom(backgroundColor: fill, foregroundColor: text, minimumSize: const Size.fromHeight(33), padding: EdgeInsets.zero), child: const Text('Cancelar', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600)))),
+                  const SizedBox(width: 8),
+                  Expanded(child: ElevatedButton(
+                    onPressed: isSaving || selectedOffice == null ? null : () async {
+                      setDialogState(() => isSaving = true);
+                      await prefs.setString(locationKey, selectedOffice!);
+                      await prefs.setString(modalityKey, selectedModality);
+                      if (mounted) setState(() {
+                        _selectedOfficeLocation = selectedOffice!;
+                        _selectedOfficeModality = selectedModality;
+                      });
+                      if (ctx.mounted) _closeProfileInputDialog(ctx);
+                    },
+                    style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(33), padding: EdgeInsets.zero),
+                    child: isSaving ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Guardar', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700)),
+                  )),
+                ]),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showEditAreaDialogLegacy(UserModel user) async {
     final controller = TextEditingController(text: user.area);
     bool isSaving = false;
     final primary = ThemeService.primaryColor(context);
@@ -621,6 +872,172 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _showEditDocumentDialog(UserModel user) async {
+    var selectedDocType = _detectDocumentType(user.documentNumber);
+    final originalDocument = user.documentNumber ?? '';
+    final controller = TextEditingController(
+      text: selectedDocType == 'CC' ? _formatDocumentThousands(originalDocument.replaceAll(RegExp(r'\D'), '')) : originalDocument,
+    );
+    var isSaving = false;
+    final primary = ThemeService.primaryColor(context);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final surface = isDark ? const Color(0xFF172127) : const Color(0xFFF1F4F4);
+          final textColor = isDark ? Colors.white : const Color(0xFF102027);
+          final muted = isDark ? const Color(0xFF9BAAB5) : const Color(0xFF52636B);
+          final border = isDark ? const Color(0xFF33464D) : const Color(0xFFCED8DA);
+          final maxDigits = selectedDocType == 'CC' ? 10 : (selectedDocType == 'DNI' ? 8 : 12);
+          final rawDocument = controller.text.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+          final isValid = switch (selectedDocType) {
+            'CC' => RegExp(r'^\d{6,10}$').hasMatch(rawDocument),
+            'DNI' => RegExp(r'^\d{8}$').hasMatch(rawDocument),
+            'CE' => RegExp(r'^[A-Z0-9]{9}$').hasMatch(rawDocument),
+            _ => rawDocument.length >= 6 && rawDocument.length <= 12,
+          };
+
+          Future<void> saveDocument() async {
+            if (!isValid || isSaving) return;
+            setDialogState(() => isSaving = true);
+            final success = await _updateProfileField(
+              user: user,
+              documentNumber: rawDocument,
+              fieldName: 'Documento',
+            );
+            if (!ctx.mounted) return;
+            if (success) {
+              _closeProfileInputDialog(ctx);
+            } else {
+              setDialogState(() => isSaving = false);
+            }
+          }
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 390),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF101A1D) : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: border),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 24, offset: const Offset(0, 8))],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    Container(width: 34, height: 34, decoration: BoxDecoration(color: primary.withValues(alpha: 0.13), shape: BoxShape.circle), child: Icon(Icons.badge_outlined, color: primary, size: 18)),
+                    const SizedBox(width: 9),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(user.documentNumber?.isNotEmpty == true ? 'Editar documento' : 'Agregar documento', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w700)),
+                      Text('Identificación personal', style: TextStyle(color: muted, fontSize: 10)),
+                    ])),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                      padding: EdgeInsets.zero,
+                      onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx),
+                      icon: Icon(Icons.close_rounded, size: 17, color: muted),
+                      style: IconButton.styleFrom(backgroundColor: surface, shape: const CircleBorder()),
+                    ),
+                  ]),
+                  const SizedBox(height: 12),
+                  Text('Tipo de documento', style: TextStyle(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  DropdownButtonFormField<String>(
+                    value: selectedDocType,
+                    isExpanded: true,
+                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: muted, size: 18),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: surface,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 0),
+                      constraints: const BoxConstraints(minHeight: 36, maxHeight: 40),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: border)),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: primary, width: 1.2)),
+                    ),
+                    style: TextStyle(color: textColor, fontSize: 10.5),
+                    items: const [
+                      DropdownMenuItem(value: 'CC', child: Text('Cédula de ciudadanía (CC)')),
+                      DropdownMenuItem(value: 'DNI', child: Text('DNI (8 dígitos)')),
+                      DropdownMenuItem(value: 'CE', child: Text('Carné de extranjería (CE)')),
+                      DropdownMenuItem(value: 'Pasaporte', child: Text('Pasaporte')),
+                    ],
+                    onChanged: isSaving ? null : (value) {
+                      if (value == null) return;
+                      setDialogState(() {
+                        selectedDocType = value;
+                        final clean = controller.text.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+                        controller.value = TextEditingValue(text: value == 'CC' ? _formatDocumentThousands(clean) : clean, selection: TextSelection.collapsed(offset: value == 'CC' ? _formatDocumentThousands(clean).length : clean.length));
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 9),
+                  Text('Número de documento', style: TextStyle(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: controller,
+                    autofocus: false,
+                    keyboardType: selectedDocType == 'CE' || selectedDocType == 'Pasaporte' ? TextInputType.text : TextInputType.number,
+                    onChanged: (_) => setDialogState(() {}),
+                    inputFormatters: selectedDocType == 'CC'
+                        ? [_GroupedDigitsFormatter(maxDigits: maxDigits)]
+                        : [FilteringTextInputFormatter.allow(RegExp(selectedDocType == 'DNI' ? r'\d' : r'[a-zA-Z0-9]')), LengthLimitingTextInputFormatter(maxDigits)],
+                    decoration: InputDecoration(
+                      hintText: selectedDocType == 'CC' ? '1.045.892.310' : 'Ingresa el número',
+                      hintStyle: TextStyle(color: muted, fontSize: 10.5),
+                      filled: true,
+                      fillColor: surface,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                      isDense: true,
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: border)),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: primary, width: 1.2)),
+                    ),
+                    style: TextStyle(color: textColor, fontSize: 11, letterSpacing: 0.4),
+                  ),
+                  const SizedBox(height: 3),
+                  Text('Ingresa tu número sin espacios ni guiones.', style: TextStyle(color: muted, fontSize: 9.5)),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(child: TextButton(onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx), style: TextButton.styleFrom(backgroundColor: surface, foregroundColor: textColor, minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero), child: const Text('Cancelar', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
+                    const SizedBox(width: 8),
+                    Expanded(child: ElevatedButton(onPressed: isSaving || !isValid ? null : saveDocument, style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white, disabledBackgroundColor: primary.withValues(alpha: 0.4), minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero), child: isSaving ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Guardar', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)))),
+                  ]),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    controller.dispose();
+  }
+
+  String _formatDocumentThousands(String digits) {
+    final buffer = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
+      buffer.write(digits[i]);
+    }
+    return buffer.toString();
+  }
+
+  void _closeProfileInputDialog(BuildContext dialogContext) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (dialogContext.mounted) {
+        Navigator.of(dialogContext).pop();
+      }
+    });
+  }
+
+  Future<void> _showEditDocumentDialogLegacy(UserModel user) async {
     final controller = TextEditingController(text: user.documentNumber ?? '');
     String selectedDocType = _detectDocumentType(user.documentNumber);
     bool isSaving = false;
@@ -924,6 +1341,153 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _showEditPhoneDialog(UserModel user) async {
+    const prefixes = ['+57', '+51', '+1', '+34', '+52'];
+    final storedPhone = user.phoneNumber ?? '';
+    final prefixMatch = RegExp(r'^\s*(\+\d{1,4})\s*(.*)$').firstMatch(storedPhone);
+    var selectedPrefix = prefixes.contains(prefixMatch?.group(1)) ? prefixMatch!.group(1)! : '+57';
+    final initialDigits = (prefixMatch?.group(2) ?? storedPhone).replaceAll(RegExp(r'\D'), '');
+    final controller = TextEditingController(text: _formatPhoneNumber(initialDigits));
+    var isSaving = false;
+    final primary = ThemeService.primaryColor(context);
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final textColor = isDark ? Colors.white : const Color(0xFF102027);
+          final muted = isDark ? const Color(0xFF9BAAB5) : const Color(0xFF52636B);
+          final surface = isDark ? const Color(0xFF172127) : const Color(0xFFF1F4F4);
+          final border = isDark ? const Color(0xFF33464D) : const Color(0xFFCED8DA);
+          final digits = controller.text.replaceAll(RegExp(r'\D'), '');
+          final isValid = digits.length >= 7 && digits.length <= 15;
+
+          Future<void> savePhone() async {
+            if (!isValid || isSaving) return;
+            setDialogState(() => isSaving = true);
+            final success = await _updateProfileField(
+              user: user,
+              phoneNumber: '$selectedPrefix $digits',
+              fieldName: 'Teléfono',
+            );
+            if (!ctx.mounted) return;
+            if (success) {
+              _closeProfileInputDialog(ctx);
+            } else {
+              setDialogState(() => isSaving = false);
+            }
+          }
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: SingleChildScrollView(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 390),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF101A1D) : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: border),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 24, offset: const Offset(0, 8))],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      Container(width: 34, height: 34, decoration: BoxDecoration(color: primary.withValues(alpha: 0.13), shape: BoxShape.circle), child: Icon(Icons.call_outlined, color: primary, size: 17)),
+                      const SizedBox(width: 9),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(user.phoneNumber?.isNotEmpty == true ? 'Editar teléfono' : 'Agregar teléfono', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w700)),
+                        Text('Número de contacto móvil', style: TextStyle(color: muted, fontSize: 10)),
+                      ])),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                        padding: EdgeInsets.zero,
+                        onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx),
+                        icon: Icon(Icons.close_rounded, size: 17, color: muted),
+                        style: IconButton.styleFrom(backgroundColor: surface, shape: const CircleBorder()),
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
+                    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      SizedBox(
+                        width: 84,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('País', style: TextStyle(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          DropdownButtonFormField<String>(
+                            value: selectedPrefix,
+                            isExpanded: true,
+                            icon: Icon(Icons.keyboard_arrow_down_rounded, color: muted, size: 16),
+                            decoration: InputDecoration(
+                              filled: true,
+                              fillColor: surface,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                              constraints: const BoxConstraints(minHeight: 36, maxHeight: 38),
+                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: border)),
+                              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: primary, width: 1.2)),
+                            ),
+                            style: TextStyle(color: textColor, fontSize: 10.5),
+                            items: prefixes.map((prefix) => DropdownMenuItem(value: prefix, child: Text(prefix))).toList(),
+                            onChanged: isSaving ? null : (value) { if (value != null) setDialogState(() => selectedPrefix = value); },
+                          ),
+                        ]),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Número de teléfono', style: TextStyle(color: textColor, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        TextField(
+                          controller: controller,
+                          autofocus: false,
+                          keyboardType: TextInputType.phone,
+                          onChanged: (_) => setDialogState(() {}),
+                          inputFormatters: [const _PhoneNumberFormatter(maxDigits: 15)],
+                          decoration: InputDecoration(
+                            hintText: '312 458 9021',
+                            hintStyle: TextStyle(color: muted, fontSize: 10.5),
+                            filled: true,
+                            fillColor: surface,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: border)),
+                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: primary, width: 1.2)),
+                          ),
+                          style: TextStyle(color: textColor, fontSize: 11),
+                        ),
+                      ])),
+                    ]),
+                    const SizedBox(height: 5),
+                    Text('Usaremos este número para avisos de turno y recuperación de acceso.', style: TextStyle(color: muted, fontSize: 9.5, height: 1.2)),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(child: TextButton(onPressed: isSaving ? null : () => _closeProfileInputDialog(ctx), style: TextButton.styleFrom(backgroundColor: surface, foregroundColor: textColor, minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero), child: const Text('Cancelar', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600)))),
+                      const SizedBox(width: 8),
+                      Expanded(child: ElevatedButton(onPressed: isSaving || !isValid ? null : savePhone, style: ElevatedButton.styleFrom(backgroundColor: primary, foregroundColor: Colors.white, disabledBackgroundColor: primary.withValues(alpha: 0.4), minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero), child: isSaving ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Guardar', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)))),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    controller.dispose();
+  }
+
+  String _formatPhoneNumber(String digits) {
+    final clean = digits.replaceAll(RegExp(r'\D'), '');
+    if (clean.length <= 3) return clean;
+    if (clean.length <= 6) return '${clean.substring(0, 3)} ${clean.substring(3)}';
+    return '${clean.substring(0, 3)} ${clean.substring(3, 6)} ${clean.substring(6)}';
+  }
+
+  Future<void> _showEditPhoneDialogLegacy(UserModel user) async {
     final controller = TextEditingController(text: user.phoneNumber ?? '');
     bool isSaving = false;
     final primary = ThemeService.primaryColor(context);
@@ -1516,7 +2080,8 @@ class _ProfileTabState extends State<ProfileTab> {
 
 
   // --- DIÁLOGO PARA CAMBIAR CONTRASEÑA CON CÓDIGO AL CORREO (MISMO FLUJO QUE OLVIDASTE CONTRASEÑA) ---
-  Future<void> _showChangePasswordDialog(UserModel user) async {
+  Future<void> _showChangePasswordDialog(UserModel user, [BuildContext? sourceContext]) async {
+    final dialogContext = sourceContext ?? context;
     final codeController = TextEditingController();
     final newPwController = TextEditingController();
     final confirmPwController = TextEditingController();
@@ -1528,7 +2093,7 @@ class _ProfileTabState extends State<ProfileTab> {
     String? errorMessage;
 
     await showDialog(
-      context: context,
+      context: dialogContext,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) {
@@ -1536,6 +2101,11 @@ class _ProfileTabState extends State<ProfileTab> {
           final primaryColor = ThemeService.primaryColor(context);
 
           return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            titlePadding: const EdgeInsets.fromLTRB(16, 14, 10, 4),
+            contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+            actionsAlignment: MainAxisAlignment.spaceBetween,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             backgroundColor: ThemeService.cardBg(context),
             title: Row(
@@ -1544,20 +2114,28 @@ class _ProfileTabState extends State<ProfileTab> {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: (step == 1 ? primaryColor : Colors.green).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
+                    shape: BoxShape.circle,
                   ),
                   child: Icon(
                     step == 1 ? Icons.mark_email_read_outlined : Icons.lock_reset_rounded,
                     color: step == 1 ? primaryColor : Colors.green,
-                    size: 24,
+                    size: 19,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    step == 1 ? 'Cambiar Contraseña' : 'Verificar y Cambiar',
+                    step == 1 ? 'Cambiar contrase\u00f1a' : 'Verificar y cambiar',
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                  padding: EdgeInsets.zero,
+                  onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                  icon: Icon(Icons.close_rounded, size: 18, color: isDark ? const Color(0xFFB3C0C8) : const Color(0xFF52636B)),
+                  style: IconButton.styleFrom(backgroundColor: isDark ? const Color(0xFF253238) : const Color(0xFFF1F3F3), shape: const CircleBorder()),
                 ),
               ],
             ),
@@ -1567,47 +2145,41 @@ class _ProfileTabState extends State<ProfileTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (step == 1) ...[
-                    Text(
-                      'Enviaremos un código de verificación a tu correo institucional registrado:',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
+                    Text('Verificaci\u00f3n por correo', style: TextStyle(fontSize: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B))),
+                    const SizedBox(height: 10),
 
                     // Tarjeta de Correo Destino (Solo lectura)
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                       decoration: BoxDecoration(
-                        color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.04),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
+                        color: isDark ? const Color(0xFF172127) : const Color(0xFFF1F4F4),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: primaryColor, width: .9),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.email_outlined, size: 20, color: primaryColor),
-                          const SizedBox(width: 10),
+                          Icon(Icons.mail_outline_rounded, size: 18, color: primaryColor),
+                          const SizedBox(width: 9),
                           Expanded(
                             child: Text(
                               user.email,
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 12.5,
                                 color: isDark ? Colors.white : const Color(0xFF0F172A),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
-                          const Icon(Icons.verified_user_rounded, size: 18, color: Colors.green),
+                          Icon(Icons.check_circle_outline_rounded, size: 17, color: primaryColor),
                         ],
                       ),
                     ),
                     const SizedBox(height: 10),
                     Center(
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.vpn_key_outlined, size: 16),
-                        label: const Text('¿Ya tienes un código? Ingresar aquí', style: TextStyle(fontSize: 12)),
+                      child: TextButton(
+                        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5), minimumSize: const Size(0, 30), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        child: const Text('\u00bfYa tienes un c\u00f3digo?  Ingresa aqu\u00ed', style: TextStyle(fontSize: 11.5)),
                         onPressed: isSubmitting
                             ? null
                             : () {
@@ -1749,13 +2321,15 @@ class _ProfileTabState extends State<ProfileTab> {
                           Navigator.of(ctx).pop();
                         }
                       },
-                child: Text(step == 2 ? 'Atrás' : 'Cancelar'),
+                style: TextButton.styleFrom(backgroundColor: isDark ? const Color(0xFF253238) : const Color(0xFFF1F3F3), foregroundColor: isDark ? Colors.white : const Color(0xFF102027), shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10)),
+                child: Text(step == 2 ? 'Atrás' : 'Cancelar', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: step == 1 ? primaryColor : Colors.green,
+                  backgroundColor: primaryColor,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                 ),
                 onPressed: isSubmitting
                     ? null
@@ -1880,7 +2454,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         height: 18,
                         child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                       )
-                    : Text(step == 1 ? 'Enviar Código' : 'Actualizar Contraseña'),
+                    : Text(step == 1 ? 'Enviar C\u00f3digo' : 'Actualizar contrase\u00f1a', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
               ),
             ],
           );
@@ -1890,7 +2464,8 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   // --- DIÁLOGO DE CAMBIO DE CORREO ELECTRÓNICO (PASO 1: ENVIAR OTP -> PASO 2: CONFIRMAR) ---
-  Future<void> _showChangeEmailDialog(UserModel user) async {
+  Future<void> _showChangeEmailDialog(UserModel user, [BuildContext? sourceContext]) async {
+    final dialogContext = sourceContext ?? context;
     final newEmailController = TextEditingController();
     final otpController = TextEditingController();
     int step = 1;
@@ -1898,7 +2473,7 @@ class _ProfileTabState extends State<ProfileTab> {
     String? currentError;
 
     await showDialog(
-      context: context,
+      context: dialogContext,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) {
@@ -2195,9 +2770,10 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Future<void> _handleLogout() async {
+  Future<void> _handleLogout([BuildContext? sourceContext]) async {
+    final dialogContext = sourceContext ?? context;
     final confirm = await showDialog<bool>(
-      context: context,
+      context: dialogContext,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('¿Cerrar sesión?'),
@@ -2222,7 +2798,7 @@ class _ProfileTabState extends State<ProfileTab> {
     if (confirm != true || !mounted) return;
 
     // Redirección inmediata y segura al Login usando el navigatorKey global sin bloqueos
-    final nav = StorageService.navigatorKey.currentState ?? Navigator.of(context, rootNavigator: true);
+    final nav = StorageService.navigatorKey.currentState ?? Navigator.of(dialogContext, rootNavigator: true);
     nav.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
@@ -2257,6 +2833,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
+        ThemeService.themeModeNotifier,
         ThemeService.accentColorNotifier,
         WallpaperService.wallpaperNotifier,
       ]),
@@ -2266,7 +2843,6 @@ class _ProfileTabState extends State<ProfileTab> {
         final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
         final primaryColor = ThemeService.primaryColor(context);
 
-        const mintGreen = Color(0xFF34D399);
         const darkSlate = Color(0xFF0F172A);
 
         return ValueListenableBuilder<UserModel?>(
@@ -2276,25 +2852,60 @@ class _ProfileTabState extends State<ProfileTab> {
               return const Center(child: CircularProgressIndicator());
             }
 
-            final roleDisplayName = user.role == UserRole.ADMIN
-                ? 'ADMIN IIAP'
-                : (user.isSuperAdmin ? 'SUPERADMIN IIAP' : user.role.displayName.toUpperCase());
+            final roleDisplayName = user.role.displayName;
 
             return Scaffold(
               backgroundColor: hasWallpaper ? Colors.transparent : ThemeService.scaffoldBg(context),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          body: SafeArea(
+            top: true,
+            bottom: false,
+            child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Responsive.constrained(
               context,
               maxTabletWidth: 680,
               child: Column(
                 children: [
-                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: _cardBg(context),
+                      border: Border(bottom: BorderSide(color: _cardBorder(context))),
+                    ),
+                    child: Row(children: [
+                      AppCachedAvatar(imageUrl: user.photoUrl, name: user.fullName, size: 42, backgroundColor: primaryColor.withValues(alpha: 0.18), textColor: primaryColor),
+                      const SizedBox(width: 9),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(user.fullName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: isDark ? Colors.white : darkSlate, fontSize: 14, fontWeight: FontWeight.w700)),
+                        Text(user.position?.isNotEmpty == true ? user.position! : 'Colaborador', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B), fontSize: 11)),
+                      ])),
+                      ValueListenableBuilder<bool>(valueListenable: ConnectivityService.isOnlineNotifier, builder: (context, online, _) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(color: online ? const Color(0xFFD2F3E2) : const Color(0xFFFCE2E2), borderRadius: BorderRadius.circular(18)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.circle, size: 7, color: online ? const Color(0xFF18794E) : Colors.red), const SizedBox(width: 5), Text(online ? 'En línea' : 'Offline', style: TextStyle(color: online ? const Color(0xFF155D42) : Colors.red.shade800, fontSize: 10, fontWeight: FontWeight.w600))]),
+                      )),
+                    ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14, bottom: 12),
+                    child: Row(children: [
+                      Expanded(child: Text('Perfil', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: isDark ? Colors.white : darkSlate))),
+                      IconButton(
+                        tooltip: 'Notificaciones y ajustes',
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _buildProfileSettingsScreen(user))),
+                        icon: Icon(Icons.settings_outlined, color: isDark ? Colors.white : darkSlate),
+                        style: IconButton.styleFrom(backgroundColor: ThemeService.containerColor(context).withValues(alpha: 0.5)),
+                      ),
+                    ]),
+                  ),
 
                   // ==========================================
                   // 1. SECCIÓN SUPERIOR: AVATAR, NOMBRE Y ROL
                   // ==========================================
-                  Center(
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+                    decoration: BoxDecoration(color: _cardBg(context), borderRadius: BorderRadius.circular(22), border: Border.all(color: _cardBorder(context), width: 1.2)),
+                    child: Center(
                     child: Column(
                       children: [
                         // Avatar y botón para cambiar la foto.
@@ -2372,24 +2983,24 @@ class _ProfileTabState extends State<ProfileTab> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF064E3B).withValues(alpha: 0.4),
+                            color: ThemeService.containerColor(context).withValues(alpha: 0.55),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                              color: primaryColor.withValues(alpha: 0.35),
                               width: 1,
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.verified_rounded, size: 13, color: mintGreen),
+                              Icon(Icons.person_outline_rounded, size: 13, color: primaryColor),
                               const SizedBox(width: 5),
                               Text(
                                 roleDisplayName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: mintGreen,
+                                  color: primaryColor,
                                   letterSpacing: 0.6,
                                 ),
                               ),
@@ -2398,28 +3009,34 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                       ],
                     ),
+                    ),
                   ),
 
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 18),
+                  Align(alignment: Alignment.centerLeft, child: Text('Información', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: isDark ? Colors.white : darkSlate))),
+                  const SizedBox(height: 8),
 
                   // ==========================================
                   // 2. TARJETA: INFORMACIÓN INSTITUCIONAL
                   // ==========================================
-                  _buildInstitutionalInfoCard(context, user),
+                  _buildProfileInformationCard(context, user),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
+                  Align(alignment: Alignment.centerLeft, child: Text('Personalización', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: isDark ? Colors.white : darkSlate))),
+                  const SizedBox(height: 8),
 
                   // ==========================================
                   // 3. TARJETA: TEMA Y APARIENCIA (ESTILO MOCKUP)
                   // ==========================================
-                  _buildThemeAndAppearanceCard(context, isDark),
+                  _buildProfileThemeCard(context, isDark),
 
                   const SizedBox(height: 16),
 
                   // ==========================================
                   // 4. TARJETA: SEGURIDAD Y CUENTA
                   // ==========================================
-                  _buildSecurityAndAccountCard(context, user, isDark),
+                  if (false) ...[
+                    _buildSecurityAndAccountCard(context, user, isDark),
 
                   const SizedBox(height: 22),
 
@@ -2454,9 +3071,11 @@ class _ProfileTabState extends State<ProfileTab> {
                   ),
 
                   const SizedBox(height: 16),
+                  ],
                 ],
               ),
             ),
+          ),
           ),
         );
       },
@@ -2466,6 +3085,180 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   /// Tarjeta de Tema y Apariencia unificada según captura oficial
+  Widget _buildProfileSettingsScreen(UserModel user) {
+    return _ProfileSettingsScreen(
+      email: user.email,
+      onChangePassword: (settingsContext) => _showChangePasswordDialog(user, settingsContext),
+      onChangeEmail: (settingsContext) => _showChangeEmailDialog(user, settingsContext),
+      onLogout: (settingsContext) => _handleLogout(settingsContext),
+    );
+  }
+
+  Widget _buildProfileSettingsScreenLegacy(BuildContext settingsContext, UserModel user) {
+    final isDark = Theme.of(settingsContext).brightness == Brightness.dark;
+    final textColor = isDark ? Colors.white : const Color(0xFF111827);
+    return Scaffold(
+      backgroundColor: WallpaperService.currentWallpaper.hasWallpaper ? Colors.transparent : ThemeService.scaffoldBg(settingsContext),
+      appBar: AppBar(
+        title: Text('Ajustes', style: TextStyle(color: textColor, fontWeight: FontWeight.w700)),
+        iconTheme: IconThemeData(color: textColor),
+        backgroundColor: WallpaperService.currentWallpaper.hasWallpaper ? Colors.transparent : ThemeService.scaffoldBg(settingsContext),
+        elevation: 0,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          child: Responsive.constrained(
+            settingsContext,
+            maxTabletWidth: 600,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildSecurityAndAccountCard(settingsContext, user, isDark),
+                const SizedBox(height: 24),
+                SizedBox(
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _handleLogout(settingsContext),
+                    icon: const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
+                    label: const Text('Cerrar sesión', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
+                    style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFF7F3434)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileInformationCard(BuildContext context, UserModel user) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = ThemeService.primaryColor(context);
+    final muted = isDark ? const Color(0xFFB5C0C8) : const Color(0xFF536273);
+    final rows = <Widget>[
+      _profileInformationRow(context, Icons.badge_outlined, 'Documento', user.documentNumber?.isNotEmpty == true ? '${_getDocumentLabel(user.documentNumber)}  ${user.documentNumber}' : 'Agregar documento', () => _showEditDocumentDialog(user), primary, muted),
+      _profileInformationRow(context, Icons.call_outlined, 'Teléfono', user.phoneNumber?.isNotEmpty == true ? user.phoneNumber! : 'Agregar teléfono', () => _showEditPhoneDialog(user), primary, muted),
+      _profileInformationRow(context, Icons.work_outline_rounded, 'Rol en la oficina', user.office.isNotEmpty ? user.office : 'Sin asignar', () => _showEditOfficeDialog(user), primary, muted),
+      _profileInformationRow(context, Icons.apartment_rounded, 'Oficina', '$_selectedOfficeLocation · $_selectedOfficeModality', () => _showEditAreaDialog(user), primary, muted),
+    ];
+
+    return Container(
+      decoration: BoxDecoration(color: _cardBg(context), border: Border.all(color: _cardBorder(context), width: 1.1), borderRadius: BorderRadius.circular(20)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(19),
+        child: Column(children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            rows[i],
+            if (i < rows.length - 1) Divider(height: 1, thickness: 1, color: _cardBorder(context)),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _profileInformationRow(BuildContext context, IconData icon, String label, String value, VoidCallback onTap, Color primary, Color muted) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(children: [
+          Container(width: 38, height: 38, decoration: BoxDecoration(color: ThemeService.containerColor(context).withValues(alpha: 0.48), shape: BoxShape.circle), child: Icon(icon, size: 18, color: primary)),
+          const SizedBox(width: 14),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(fontSize: 11, color: muted)),
+            const SizedBox(height: 3),
+            Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: isDark ? Colors.white : const Color(0xFF111827))),
+          ])),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildProfileThemeCard(BuildContext context, bool isDark) {
+    final textColor = isDark ? Colors.white : const Color(0xFF111827);
+    final mutedColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final primary = ThemeService.primaryColor(context);
+    return AnimatedBuilder(
+      animation: Listenable.merge([ThemeService.themeModeNotifier, ThemeService.accentColorNotifier]),
+      builder: (context, _) {
+        final selected = ThemeService.currentAccent;
+        return Container(
+          decoration: BoxDecoration(color: _cardBg(context), border: Border.all(color: _cardBorder(context), width: 1.1), borderRadius: BorderRadius.circular(20)),
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(children: [
+                Icon(Icons.palette_outlined, color: primary, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Tema de la app', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w700))),
+                Text(selected.displayName.toLowerCase().split(' ').map((w) => '${w[0].toUpperCase()}${w.substring(1)}').join(' '), style: TextStyle(color: mutedColor, fontSize: 11)),
+              ]),
+            ),
+            SizedBox(
+              height: 52,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                scrollDirection: Axis.horizontal,
+                itemCount: AppAccentColor.values.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final item = AppAccentColor.values[index];
+                  final chosen = item == selected;
+                  return InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => ThemeService.setAccentColor(item),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: chosen ? primary : Colors.transparent, width: 2)),
+                      child: Center(
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(color: item.accentSample, shape: BoxShape.circle),
+                          child: chosen ? Icon(Icons.check_rounded, size: 18, color: item.accentSample.computeLuminance() > 0.48 ? const Color(0xFF102027) : Colors.white) : null,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Divider(height: 1, color: _cardBorder(context)),
+            ValueListenableBuilder<WallpaperItem>(
+              valueListenable: WallpaperService.wallpaperNotifier,
+              builder: (context, wallpaper, _) => InkWell(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WallpaperScreen())),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Row(children: [
+                    Container(width: 40, height: 40, decoration: BoxDecoration(color: ThemeService.containerColor(context).withValues(alpha: 0.48), shape: BoxShape.circle), child: Icon(Icons.wallpaper_outlined, color: primary, size: 18)),
+                    const SizedBox(width: 14),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Fondo de pantalla', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(wallpaper.hasWallpaper ? wallpaper.title : 'Predeterminado', style: TextStyle(color: mutedColor, fontSize: 11)),
+                    ])),
+                    TextButton.icon(
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WallpaperScreen())),
+                      icon: Icon(Icons.add_photo_alternate_outlined, size: 15, color: primary),
+                      label: Text(wallpaper.hasWallpaper ? 'Cambiar' : 'Agregar', style: TextStyle(color: primary, fontSize: 11, fontWeight: FontWeight.w600)),
+                      style: TextButton.styleFrom(backgroundColor: ThemeService.containerColor(context).withValues(alpha: 0.35), padding: const EdgeInsets.symmetric(horizontal: 11)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
   Widget _buildThemeAndAppearanceCard(BuildContext context, bool isDark) {
     const mintGreen = Color(0xFF34D399);
 
@@ -2734,7 +3527,7 @@ class _ProfileTabState extends State<ProfileTab> {
             icon: Icons.history_rounded,
             title: 'Cambiar Contraseña',
             subtitle: 'Actualiza tu clave de acceso institucional',
-            onTap: () => _showChangePasswordDialog(user),
+            onTap: () => _showChangePasswordDialog(user, context),
           ),
           const SizedBox(height: 10),
 
@@ -2744,7 +3537,7 @@ class _ProfileTabState extends State<ProfileTab> {
             icon: Icons.mail_outline_rounded,
             title: 'Cambiar Correo Electrónico',
             subtitle: 'Correo para confirmaciones y alertas',
-            onTap: () => _showChangeEmailDialog(user),
+            onTap: () => _showChangeEmailDialog(user, context),
           ),
           const SizedBox(height: 10),
 
@@ -3073,5 +3866,185 @@ class _ProfileTabState extends State<ProfileTab> {
         ),
       ),
     );
+  }
+}
+
+class _ProfileSettingsScreen extends StatefulWidget {
+  final String email;
+  final Future<void> Function(BuildContext context) onChangePassword;
+  final Future<void> Function(BuildContext context) onChangeEmail;
+  final Future<void> Function(BuildContext context) onLogout;
+
+  const _ProfileSettingsScreen({
+    required this.email,
+    required this.onChangePassword,
+    required this.onChangeEmail,
+    required this.onLogout,
+  });
+
+  @override
+  State<_ProfileSettingsScreen> createState() => _ProfileSettingsScreenState();
+}
+
+class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
+  bool _notificationsEnabled = true;
+
+  @override
+  void initState() {
+    super.initState();
+    NotificationService.isMutedNotifier.addListener(_syncNotificationSwitch);
+    _notificationsEnabled = !NotificationService.isMutedNotifier.value;
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) setState(() => _notificationsEnabled = !(prefs.getBool('notifications_muted_v1') ?? false));
+    });
+  }
+
+  @override
+  void dispose() {
+    NotificationService.isMutedNotifier.removeListener(_syncNotificationSwitch);
+    super.dispose();
+  }
+
+  void _syncNotificationSwitch() {
+    if (mounted) setState(() => _notificationsEnabled = !NotificationService.isMutedNotifier.value);
+  }
+
+  Future<void> _setNotificationsEnabled(bool enabled) async {
+    setState(() => _notificationsEnabled = enabled);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('notifications_muted_v1', !enabled);
+    NotificationService.isMutedNotifier.value = !enabled;
+    if (enabled) {
+      await NotificationService.scheduleAllAttendanceReminders();
+    } else {
+      await NotificationService.cancelAll();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? Colors.white : const Color(0xFF111827);
+    final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
+    final pageColor = hasWallpaper ? Colors.transparent : ThemeService.scaffoldBg(context);
+    final primary = ThemeService.primaryColor(context);
+    final cardColor = hasWallpaper ? ThemeService.cardBg(context).withValues(alpha: .86) : (isDark ? const Color(0xFF111C20) : Colors.white);
+    final borderColor = isDark ? const Color(0xFF3A4A4F) : const Color(0xFFC5D0D1);
+
+    Widget settingsRow({required IconData icon, required String title, required String subtitle, required VoidCallback onTap, bool divider = false}) {
+      return InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 81),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          decoration: divider ? BoxDecoration(border: Border(bottom: BorderSide(color: isDark ? const Color(0xFF33464D) : const Color(0xFFD7DFE0)))) : null,
+          child: Row(children: [
+            Container(width: 40, height: 40, decoration: BoxDecoration(color: isDark ? const Color(0xFF1C2A2F) : const Color(0xFFF1F4F4), shape: BoxShape.circle), child: Icon(icon, color: primary, size: 19)),
+            const SizedBox(width: 16),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(title, style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: isDark ? const Color(0xFFB3C0C8) : const Color(0xFF52636B), fontSize: 11.5)),
+            ])),
+            Icon(Icons.chevron_right_rounded, color: primary, size: 21),
+          ]),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: pageColor,
+      body: SafeArea(
+        child: Column(children: [
+          Container(
+            height: 72,
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: borderColor, width: .8))),
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+            child: Row(children: [
+              IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: const Icon(Icons.arrow_back_rounded, size: 20), style: IconButton.styleFrom(backgroundColor: isDark ? const Color(0xFF1C2A2F) : const Color(0xFFF1F3F3), foregroundColor: textColor, fixedSize: const Size(40, 40))),
+              const SizedBox(width: 12),
+              Text('Ajustes', style: TextStyle(color: textColor, fontSize: 18, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          Expanded(child: Padding(
+            padding: const EdgeInsets.fromLTRB(13, 20, 13, 14),
+            child: Responsive.constrained(context, maxTabletWidth: 600, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Cuenta y seguridad', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 9),
+              Container(decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(20), border: Border.all(color: borderColor)), child: Column(children: [
+                settingsRow(icon: Icons.lock_outline_rounded, title: 'Cambiar contraseña', subtitle: 'Actualiza tu clave de acceso', onTap: () => widget.onChangePassword(context), divider: true),
+                settingsRow(icon: Icons.mail_outline_rounded, title: 'Cambiar correo electrónico', subtitle: widget.email, onTap: () => widget.onChangeEmail(context)),
+              ])),
+              const SizedBox(height: 20),
+              Text('Preferencias', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 9),
+              Container(
+                constraints: const BoxConstraints(minHeight: 98),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(20), border: Border.all(color: borderColor)),
+                child: Row(children: [
+                  Container(width: 40, height: 40, decoration: BoxDecoration(color: isDark ? const Color(0xFF1C2A2F) : const Color(0xFFF1F4F4), shape: BoxShape.circle), child: Icon(Icons.notifications_none_rounded, color: primary, size: 19)),
+                  const SizedBox(width: 16),
+                  Expanded(child: InkWell(onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsSettingsScreen())), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text('Notificaciones', style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Text(_notificationsEnabled ? 'Activadas · Recordatorios de turno' : 'Desactivadas', maxLines: 2, style: TextStyle(color: isDark ? const Color(0xFFB3C0C8) : const Color(0xFF52636B), fontSize: 11.5)),
+                  ]))),
+                  const SizedBox(width: 8),
+                  Switch.adaptive(value: _notificationsEnabled, onChanged: _setNotificationsEnabled, activeTrackColor: primary, activeThumbColor: Colors.white),
+                ]),
+              ),
+              const Spacer(),
+              SizedBox(height: 52, child: ElevatedButton.icon(
+                onPressed: () => widget.onLogout(context),
+                icon: Icon(Icons.logout_rounded, size: 18, color: isDark ? const Color(0xFFFF8A80) : const Color(0xFFB42318)),
+                label: Text('Cerrar sesión', style: TextStyle(color: isDark ? const Color(0xFFFF8A80) : const Color(0xFFB42318), fontWeight: FontWeight.w700, fontSize: 13)),
+                style: ElevatedButton.styleFrom(backgroundColor: isDark ? const Color(0xFF482523) : const Color(0xFFFFDAD6), elevation: 0, shape: const StadiumBorder()),
+              )),
+              const SizedBox(height: 30),
+            ])),
+          )),
+        ]),
+      ),
+    );
+  }
+}
+
+class _GroupedDigitsFormatter extends TextInputFormatter {
+  final int maxDigits;
+
+  _GroupedDigitsFormatter({required this.maxDigits});
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > maxDigits) return oldValue;
+
+    final formatted = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) formatted.write('.');
+      formatted.write(digits[i]);
+    }
+    final text = formatted.toString();
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+}
+
+class _PhoneNumberFormatter extends TextInputFormatter {
+  final int maxDigits;
+
+  const _PhoneNumberFormatter({required this.maxDigits});
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > maxDigits) return oldValue;
+    final formatted = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i == 3 || (i == 6 && digits.length > 6)) formatted.write(' ');
+      formatted.write(digits[i]);
+    }
+    final text = formatted.toString();
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }

@@ -1,6 +1,6 @@
 import '../../widgets/event_image_widget.dart';
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../models/attendance_model.dart';
@@ -15,6 +15,7 @@ import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
 import '../../services/offline_sync_service.dart';
+import '../../services/schedule_service.dart';
 import '../../utils/responsive.dart';
 import '../events/create_event_screen.dart';
 import '../events/event_detail_screen.dart';
@@ -775,19 +776,28 @@ class _DashboardTabState extends State<DashboardTab> {
         // 3. Admin General -> Acceso a herramientas de gestión
         // 4. Usuario Común -> Vista de empleado personal
         final isSupervisor = user.isSupervisor;
+        final isRegularUser = user.role == UserRole.USER;
+        final pageBackground = WallpaperService.currentWallpaper.hasWallpaper
+            ? Colors.transparent
+            : ThemeService.scaffoldBg(context);
 
         return SafeArea(
-          child: RefreshIndicator(
-            color: const Color(0xFF10B981),
-            backgroundColor: _cardBg(context),
-            onRefresh: _refreshAll,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Responsive.constrained(
-                context,
-                maxTabletWidth: 680,
-                child: ValueListenableBuilder<List<EventModel>>(
+          child: ColoredBox(
+            color: isRegularUser ? pageBackground : Colors.transparent,
+            child: RefreshIndicator(
+              color: ThemeService.primaryColor(context),
+              backgroundColor: _cardBg(context),
+              onRefresh: _refreshAll,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isRegularUser ? 0 : 16,
+                  vertical: isRegularUser ? 0 : 14,
+                ),
+                child: Responsive.constrained(
+                  context,
+                  maxTabletWidth: 680,
+                  child: ValueListenableBuilder<List<EventModel>>(
                   valueListenable: EventService.eventsNotifier,
                   builder: (context, events, _) {
                     Widget dashboardContent;
@@ -810,6 +820,7 @@ class _DashboardTabState extends State<DashboardTab> {
                       ],
                     );
                   },
+                  ),
                 ),
               ),
             ),
@@ -2048,19 +2059,87 @@ _buildCircularMuteBell(context),
     AttendanceModel? entry,
     AttendanceModel? exit,
   ) {
+    final schedule = ScheduleService.getSchedule(user.id, user: user);
+    final now = DateTime.now();
+    const weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+    const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    final dateLabel = '${weekdays[now.weekday - 1][0].toUpperCase()}${weekdays[now.weekday - 1].substring(1)}, ${now.day} de ${months[now.month - 1]}';
+    final nameParts = user.fullName.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
+    final firstName = nameParts.isEmpty ? 'Usuario' : nameParts.first;
+    final initials = nameParts.take(2).map((part) => part[0].toUpperCase()).join();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? Colors.white : const Color(0xFF111827);
+    final inkColor = isDark ? const Color(0xFFD1D9E0) : const Color(0xFF334155);
+    final mutedColor = isDark ? const Color(0xFF9BAAB5) : const Color(0xFF64748B);
+    final accent = ThemeService.primaryColor(context);
+    final accentForeground = accent.computeLuminance() > 0.48
+        ? const Color(0xFF102027)
+        : Colors.white;
+    final surface = _cardBg(context);
+    final border = ThemeService.cardBorder(context);
+    String time(AttendanceModel? record) => record == null
+        ? '--:--'
+        : '${record.timestamp.hour.toString().padLeft(2, '0')}:${record.timestamp.minute.toString().padLeft(2, '0')}';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildUserTopHeader(context, user),
-        const SizedBox(height: 18),
-        _buildUserWelcomeProfileCard(context, user),
-        const SizedBox(height: 18),
-        _buildUserJornadaDeHoyCard(context, user, entry, exit),
-        const SizedBox(height: 22),
-        _buildUserAttendanceControlSection(context),
-        const SizedBox(height: 28),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+          decoration: BoxDecoration(color: surface, border: Border(bottom: BorderSide(color: border))),
+          child: Row(children: [
+            CircleAvatar(radius: 22, backgroundColor: accent, child: Text(initials.isEmpty ? 'U' : initials, style: TextStyle(color: accentForeground, fontWeight: FontWeight.bold))),
+            const SizedBox(width: 9),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(height: 20, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(user.fullName, style: TextStyle(color: titleColor, fontSize: 15, fontWeight: FontWeight.w700)))),
+              Text(user.office.isNotEmpty ? user.office : (user.position?.isNotEmpty == true ? user.position! : 'Colaborador'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedColor, fontSize: 12)),
+            ])),
+            ValueListenableBuilder<bool>(valueListenable: ConnectivityService.isOnlineNotifier, builder: (context, online, _) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+              decoration: BoxDecoration(color: online ? const Color(0xFFD2F3E2) : const Color(0xFFFCE2E2), borderRadius: BorderRadius.circular(20)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.circle, size: 8, color: online ? const Color(0xFF18794E) : Colors.red), const SizedBox(width: 5), Text(online ? 'En línea' : 'Sin conexión', style: TextStyle(color: online ? const Color(0xFF155D42) : Colors.red.shade800, fontSize: 12))]),
+            )),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              margin: const EdgeInsets.only(bottom: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              decoration: BoxDecoration(color: ThemeService.containerColor(context).withValues(alpha: isDark ? 0.55 : 0.62), borderRadius: BorderRadius.circular(17)),
+              child: Row(children: [Icon(Icons.cloud_queue_rounded, size: 18, color: accent), const SizedBox(width: 9), Expanded(child: Text(ConnectivityService.isOnline ? 'Conectado al servidor ·\nSincronización activa' : 'Sin conexión ·\nSincronización pendiente', style: TextStyle(color: inkColor, fontSize: 12, height: 1.2))), Text('${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}', style: TextStyle(color: inkColor, fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()]))]),
+            ),
+            Container(
+              padding: const EdgeInsets.all(20), margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(color: surface, border: Border.all(color: border), borderRadius: BorderRadius.circular(20)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(dateLabel, style: TextStyle(color: mutedColor, fontSize: 12)), const SizedBox(height: 5), SizedBox(height: 34, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('¡Hola, $firstName!', style: TextStyle(color: titleColor, fontSize: 27, fontWeight: FontWeight.w800, height: 1.1))))])), const SizedBox(width: 8), Container(width: 40, height: 40, decoration: BoxDecoration(color: ThemeService.containerColor(context), borderRadius: BorderRadius.circular(15)), child: Icon(Icons.fingerprint_rounded, color: accent, size: 24))]),
+                const SizedBox(height: 16),
+                Text(entry == null ? 'Qué gusto verte hoy. Tu turno está programado de ${schedule.checkInTimeFormatted} a ${schedule.checkOutTimeFormatted} y aún no registras tu entrada.' : exit == null ? 'Tu entrada quedó registrada a las ${time(entry)}. Recuerda registrar tu salida al finalizar tu jornada.' : 'Tu jornada de hoy quedó registrada. ¡Que tengas un buen día!', style: TextStyle(color: inkColor, fontSize: 14, height: 1.45)),
+                const SizedBox(height: 15), Divider(height: 1, color: border), const SizedBox(height: 10),
+                Row(children: [Icon(Icons.apartment_rounded, size: 16, color: inkColor), const SizedBox(width: 6), Expanded(child: Text('${user.area.isNotEmpty ? user.area : 'Oficina Central'} · Híbrido', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inkColor, fontSize: 12))), Text(schedule.timeRangeFormatted, style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))]),
+              ]),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(24, 23, 24, 24), margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(24)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Text('Escanea tu\nasistencia', style: TextStyle(color: accentForeground, fontSize: 24, height: 1.2, fontWeight: FontWeight.w800))), Container(width: 48, height: 48, decoration: BoxDecoration(color: accentForeground.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(18)), child: Icon(Icons.qr_code_2_rounded, size: 27, color: accentForeground))]),
+                const SizedBox(height: 7), Text('Apunta la cámara al código QR del punto de acceso para registrar tu entrada o salida al instante.', style: TextStyle(color: accentForeground.withValues(alpha: 0.78), fontSize: 14, height: 1.4)),
+                const SizedBox(height: 19), SizedBox(width: double.infinity, height: 52, child: ElevatedButton.icon(onPressed: () => _handleEscanearQr(context), icon: Icon(Icons.qr_code_scanner_rounded, color: accent, size: 19), label: Text('Escanear código QR', style: TextStyle(color: accent, fontSize: 14, fontWeight: FontWeight.w700)), style: ElevatedButton.styleFrom(backgroundColor: surface, foregroundColor: accent, elevation: 0, shape: const StadiumBorder()))),
+              ]),
+            ),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 9), child: Row(children: [Text('Registros de hoy', style: TextStyle(color: titleColor, fontSize: 15, fontWeight: FontWeight.w700)), const Spacer(), Text(entry == null && exit == null ? 'Sin registros aún' : 'Actualizado', style: TextStyle(color: mutedColor, fontSize: 12))])),
+            Row(children: [Expanded(child: _buildCompactAttendanceRecord('Entrada', time(entry), Icons.login_rounded, border, inkColor, surface)), const SizedBox(width: 14), Expanded(child: _buildCompactAttendanceRecord('Salida', time(exit), Icons.logout_rounded, border, inkColor, surface))]),
+          ]),
+        ),
       ],
     );
+  }
+
+  Widget _buildCompactAttendanceRecord(String label, String value, IconData icon, Color border, Color ink, Color surface) {
+    return Container(height: 86, padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13), decoration: BoxDecoration(color: surface, border: Border.all(color: border), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Expanded(child: Text(label, style: TextStyle(color: ink, fontSize: 12))), Icon(icon, color: ink, size: 16)]), const Spacer(), Text(value, style: TextStyle(color: ink, fontSize: 23, fontWeight: FontWeight.w700, letterSpacing: 1, fontFeatures: const [FontFeature.tabularFigures()]))]));
   }
 
   
