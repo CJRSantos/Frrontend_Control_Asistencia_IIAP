@@ -91,7 +91,7 @@ class MyApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          themeMode: ThemeMode.dark,
+          themeMode: ThemeService.themeModeNotifier.value,
           theme: ThemeData(
             brightness: Brightness.light,
             primaryColor: accent.lightPrimary,
