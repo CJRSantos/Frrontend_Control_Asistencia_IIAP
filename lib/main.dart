@@ -162,10 +162,10 @@ class MyApp extends StatelessWidget {
                   : accent.lightCardBg,
               foregroundColor: accent.lightPrimary,
               elevation: hasWallpaper ? 0 : 0.5,
-              systemOverlayStyle: SystemUiOverlayStyle(
+              systemOverlayStyle: const SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
-                statusBarIconBrightness: hasWallpaper ? Brightness.light : Brightness.dark,
-                statusBarBrightness: hasWallpaper ? Brightness.dark : Brightness.light,
+                statusBarIconBrightness: Brightness.dark,
+                statusBarBrightness: Brightness.light,
               ),
             ),
             pageTransitionsTheme: const PageTransitionsTheme(

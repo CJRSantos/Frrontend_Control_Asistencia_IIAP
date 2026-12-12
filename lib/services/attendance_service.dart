@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'storage_service.dart';
 import '../config/api_config.dart';
 import '../models/attendance_model.dart';
 import '../models/qr_model.dart';
@@ -217,6 +216,28 @@ class AttendanceService {
       debugPrint('getAllRecords fallback a caché local offline: $e');
     }
     return _cachedAllRecords;
+  }
+
+  /// Descarga el total actual del servidor y falla explícitamente si no puede confirmarlo.
+  /// Úsalo en pantallas que presentan un contador oficial del archivo.
+  static Future<List<AttendanceModel>> refreshAllRecordsFromServer() async {
+    final response = await ApiClient.get(ApiConfig.attendanceAll);
+    if (response is! List) {
+      throw const FormatException('La respuesta del historial no es una lista.');
+    }
+    final list = response
+        .map((item) => AttendanceModel.fromJson(item as Map<String, dynamic>))
+        .toList();
+    _cachedAllRecords = list;
+    try {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      _prefs = prefs;
+      await prefs.setString(
+        _keyCachedAll,
+        jsonEncode(list.map((record) => record.toJson()).toList()),
+      );
+    } catch (_) {}
+    return list;
   }
 
   /// Registrar asistencia manual de contingencia (Supervisor o Admin)

@@ -446,7 +446,7 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
                                           ],
                                           Expanded(
                                             child: Text(
-                                              u.office.isNotEmpty ? u.office : (u.area.isNotEmpty ? u.area : 'Sin área asignada'),
+                                              u.office.isNotEmpty ? u.office : 'Sin cargo asignado',
                                               style: TextStyle(
                                                 fontSize: 11.5,
                                                 color: textMuted,
@@ -1087,10 +1087,10 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
                                                     ),
-                                                    if (u.office.isNotEmpty || u.area.isNotEmpty) ...[
+                                                    if (u.office.isNotEmpty) ...[
                                                       const SizedBox(height: 2),
                                                       Text(
-                                                        [if (u.office.isNotEmpty) u.office, if (u.area.isNotEmpty) u.area].join(' • '),
+                                                        u.office,
                                                         style: const TextStyle(
                                                           fontSize: 11,
                                                           color: Color(0xFF2D5E2A),

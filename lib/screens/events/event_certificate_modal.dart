@@ -2,11 +2,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../config/api_config.dart';
 import '../../models/event_model.dart';
+import '../../services/pdf_document.dart';
+import '../../services/pdf_export_service.dart';
 import '../../services/theme_service.dart';
 
 class EventCertificateModal extends StatelessWidget {
@@ -105,9 +106,9 @@ class EventCertificateModal extends StatelessWidget {
     return '$baseUrl/registro.html?cert=$certCode&id=${event.id}&name=$nameEncoded&dni=$doc&event=$eventEncoded&time=$timeEncoded';
   }
 
-  Future<void> _handlePrintPdf(BuildContext context) async {
+  Future<String?> _exportPdf() async {
     final certCode = _getVerificationHash();
-    final doc = pw.Document();
+    final doc = await createPdfDocument();
 
     const primaryColor = PdfColor.fromInt(0xFF004D40); // Verde IIAP
     const accentGreen = PdfColor.fromInt(0xFF16A34A);
@@ -288,9 +289,45 @@ class EventCertificateModal extends StatelessWidget {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => doc.save(),
-      name: 'Constancia_${attendee.userName.replaceAll(' ', '_')}.pdf',
+    final safeName = attendee.userName.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
+    return PdfExportService.export(
+      doc,
+      'Constancia_$safeName.pdf',
+    );
+  }
+
+  Future<void> _handlePdfExport(BuildContext context) async {
+    try {
+      final fileName = await _exportPdf();
+      if (!context.mounted || fileName == null) return;
+      await _showPdfExportResult(context, 'PDF guardado', fileName);
+    } catch (error) {
+      if (!context.mounted) return;
+      await _showPdfExportResult(
+        context,
+        'No se pudo guardar el PDF',
+        error.toString(),
+      );
+    }
+  }
+
+  Future<void> _showPdfExportResult(
+    BuildContext context,
+    String title,
+    String message,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Aceptar'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -597,11 +634,13 @@ class EventCertificateModal extends StatelessWidget {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 elevation: 2,
               ),
-              onPressed: () => _handlePrintPdf(context),
+              onPressed: () => _handlePdfExport(context),
               icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
-              label: const Text(
-                'Guardar / Imprimir Constancia (PDF)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              label: Text(
+                PdfExportService.usesDocumentPicker
+                    ? 'Guardar constancia (PDF)'
+                    : 'Imprimir constancia (PDF)',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
             ),
           ),

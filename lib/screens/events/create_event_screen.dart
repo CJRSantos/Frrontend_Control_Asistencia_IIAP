@@ -38,6 +38,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   late TextEditingController _customTypeController;
   late TextEditingController _descriptionController;
   late TextEditingController _locationController;
+  final FocusNode _customTypeFocusNode = FocusNode();
+  final FocusNode _uoFocusNode = FocusNode();
 
   late EventType _selectedType;
   late DateTime _startDate;
@@ -295,6 +297,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     _customTypeController.dispose();
     _descriptionController.dispose();
     _locationController.dispose();
+    _customTypeFocusNode.dispose();
+    _uoFocusNode.dispose();
     super.dispose();
   }
 
@@ -362,6 +366,14 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   }
 
   Future<void> _handleSave() async {
+    final currentUser =
+        StorageService.currentUserNotifier.value ?? StorageService.currentUser;
+    if (widget.eventToEdit == null && currentUser?.isSupervisor == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('El rol Supervisor no tiene permiso para crear eventos.')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     // Validación obligatoria: al menos 1 turno activo
@@ -1027,6 +1039,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
   Widget _buildTextSuggestionField({
     required TextEditingController controller,
+    required FocusNode focusNode,
     required List<String> options,
     required IconData prefixIcon,
     required ValueChanged<String> onChanged,
@@ -1038,6 +1051,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
     return RawAutocomplete<String>(
       textEditingController: controller,
+      focusNode: focusNode,
       optionsBuilder: (value) {
         final query = value.text.trim().toLowerCase();
         if (query.isEmpty) return options;
@@ -1367,6 +1381,45 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final isEdit = widget.eventToEdit != null;
         final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
+        final currentUser =
+            StorageService.currentUserNotifier.value ?? StorageService.currentUser;
+
+        if (!isEdit && currentUser?.isSupervisor == true) {
+          final ink = isDark ? Colors.white : const Color(0xFF0F172A);
+          return Scaffold(
+            backgroundColor: ThemeService.scaffoldBg(context),
+            appBar: AppBar(
+              backgroundColor: ThemeService.scaffoldBg(context),
+              title: Text('Crear evento', style: TextStyle(color: ink)),
+              leading: IconButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: Icon(Icons.arrow_back_rounded, color: ink),
+              ),
+            ),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.lock_outline_rounded, color: ThemeService.primaryColor(context), size: 42),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Tu rol de Supervisor no puede crear eventos.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      child: const Text('Volver'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
 
         const mintGreen = Color(0xFF34D399);
         const darkGreen = Color(0xFF064E3B);
@@ -1749,6 +1802,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     const SizedBox(height: 8),
                     _buildTextSuggestionField(
                       controller: _customTypeController,
+                      focusNode: _customTypeFocusNode,
                       options: EventType.values.map((type) => type.displayName).toList(),
                       prefixIcon: Icons.sell_outlined,
                       onChanged: (value) {
@@ -1789,6 +1843,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     const SizedBox(height: 8),
                     _buildTextSuggestionField(
                       controller: _uoController,
+                      focusNode: _uoFocusNode,
                       options: _uoOficiales,
                       prefixIcon: Icons.sell_outlined,
                       onChanged: (value) {

@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import '../../utils/responsive.dart';
+import '../attendance/team_attendance_today_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../models/attendance_model.dart';
 import '../../models/qr_model.dart';
 import '../../models/user_model.dart';
 import '../../services/storage_service.dart';
@@ -83,21 +86,25 @@ class QrDisplayScreen extends StatefulWidget {
 }
 
 class _QrDisplayScreenState extends State<QrDisplayScreen> {
+  static const MethodChannel _qrShareChannel =
+      MethodChannel('pe.gob.iiap.attendance/qr_share');
   QrGeneratedResponse? _qrData;
   bool _isLoading = true;
   bool _isGeneratingNew = false;
-  bool _justRotated = false;
   String? _errorMessage;
   Timer? _pollingTimer;
-  Timer? _rotationResetTimer;
   int? _availableSlots;
   int? _maxSupervisors;
+  AttendanceType _selectedAttendanceType = AttendanceType.CHECK_IN;
+  AttendanceShift _selectedShift = AttendanceShift.MORNING;
+  Timer? _countdownUiTimer;
 
   @override
   void initState() {
     super.initState();
     _availableSlots = widget.availableSlots;
     _maxSupervisors = widget.maxSupervisors;
+    _selectedShift = _shiftForCurrentTime();
 
     final cacheKey = '${widget.mode.name}_${widget.targetRole ?? ""}_${widget.targetEventId ?? ""}';
     final cached = QrDisplayScreen._roleQrCache[cacheKey];
@@ -112,14 +119,46 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
     StorageService.currentUserNotifier.addListener(_onUserRoleChanged);
     _loadQr(forceNew: false);
     _startPolling();
+    if (widget.mode == QrMode.attendance) {
+      _countdownUiTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        final currentShift = _shiftForCurrentTime();
+        if (_selectedShift != currentShift) _selectedShift = currentShift;
+        if (_qrData != null &&
+            !_isGeneratingNew &&
+            _errorMessage == null &&
+            !_qrData!.expiresAt.isAfter(DateTime.now())) {
+          _loadQr(forceNew: true);
+        }
+        setState(() {});
+      });
+    }
   }
+
+  AttendanceShift _shiftForCurrentTime() => DateTime.now().hour >= 13
+      ? AttendanceShift.AFTERNOON
+      : AttendanceShift.MORNING;
+
+  String get _selectedShiftRange =>
+      _selectedShift == AttendanceShift.MORNING
+          ? '8:00 am - 1:00 pm'
+          : '2:00 pm - 7:00 pm';
 
   @override
   void dispose() {
     StorageService.currentUserNotifier.removeListener(_onUserRoleChanged);
     _pollingTimer?.cancel();
-    _rotationResetTimer?.cancel();
+    _countdownUiTimer?.cancel();
     super.dispose();
+  }
+
+  String get _attendanceQrPayload {
+    final token = _qrData?.qrCode ?? '';
+    final shiftParam = _selectedAttendanceType == AttendanceType.CHECK_IN
+        ? '&shift=${_selectedShift.name}'
+        : '';
+    return 'IIAP-ATTENDANCE://mark?token=${Uri.encodeQueryComponent(token)}'
+        '&type=${_selectedAttendanceType.name}$shiftParam';
   }
 
   void _onUserRoleChanged() {
@@ -145,41 +184,10 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
     try {
       final active = await AttendanceService.getActiveAttendanceQr();
       if (mounted && active.qrCode != _qrData?.qrCode) {
-        HapticFeedback.heavyImpact();
-        _rotationResetTimer?.cancel();
-
         setState(() {
           _qrData = active;
-          _justRotated = true;
         });
 
-        _rotationResetTimer = Timer(const Duration(seconds: 4), () {
-          if (mounted) {
-            setState(() => _justRotated = false);
-          }
-        });
-
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '¡Código QR renovado! Un colaborador acaba de registrar su asistencia.',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: const Color(0xFF16A34A),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            duration: const Duration(seconds: 3),
-          ),
-        );
       }
     } on ApiException catch (e) {
       if (e.statusCode == 400 || e.statusCode == 403) {
@@ -310,6 +318,10 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
       return _buildCleanModalView(context, title, subtitle);
     }
 
+    if (isAttendance) {
+      return _buildAttendanceTurnScreen(context);
+    }
+
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = screenWidth >= 780;
     final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
@@ -358,6 +370,224 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
     );
   }
 
+  Widget _buildAttendanceTurnScreen(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background = ThemeService.scaffoldBg(context);
+    final surface = ThemeService.cardBg(context);
+    final border = ThemeService.cardBorder(context);
+    final ink = dark ? Colors.white : const Color(0xFF101820);
+    final muted = dark ? const Color(0xFFC3CDD1) : const Color(0xFF344054);
+    const teal = Color(0xFF005653);
+    final timeLeft = _qrData == null
+        ? '--:--'
+        : _formatCountdown(_qrData!.expiresAt.difference(DateTime.now()).inSeconds);
+    final qrSize = (MediaQuery.sizeOf(context).width - 132)
+        .clamp(174.0, 250.0)
+        .toDouble();
+    final qrIsActive = _qrData != null && _qrData!.expiresAt.isAfter(DateTime.now());
+    final shiftLabel = _selectedShift == AttendanceShift.MORNING
+        ? 'Mañana'
+        : 'Tarde';
+    final typeLabel = _selectedAttendanceType == AttendanceType.CHECK_IN
+        ? 'Entrada'
+        : 'Salida';
+
+    return Scaffold(
+      backgroundColor: background,
+      body: SafeArea(
+        child: Column(children: [
+          Container(
+            height: 60,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: surface,
+              border: Border(bottom: BorderSide(color: border)),
+            ),
+            child: Row(children: [
+              IconButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: Icon(Icons.arrow_back_rounded, color: ink),
+                tooltip: 'Volver',
+              ),
+              Expanded(child: Text('Generar QR de turno', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w700))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: qrIsActive ? const Color(0xFFD4F5E2) : const Color(0xFFFFE4E2), borderRadius: BorderRadius.circular(20)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.circle, size: 8, color: qrIsActive ? const Color(0xFF087443) : const Color(0xFFB91C1C)),
+                  const SizedBox(width: 5),
+                  Text(_isLoading ? 'Generando' : qrIsActive ? 'Activo' : 'Inactivo', style: TextStyle(color: qrIsActive ? const Color(0xFF075B37) : const Color(0xFF991B1B), fontSize: 11, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+            ]),
+          ),
+          Expanded(child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 20, 14, 24),
+            child: Responsive.constrained(context, maxTabletWidth: 540, child: Column(children: [
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: dark ? const Color(0xFF202B2F) : const Color(0xFFF0F3F2), border: Border.all(color: border), borderRadius: BorderRadius.circular(30)),
+                child: Row(children: [
+                  _attendanceTypeTab('Entrada', AttendanceType.CHECK_IN, teal, dark),
+                  _attendanceTypeTab('Salida', AttendanceType.CHECK_OUT, teal, dark),
+                ]),
+              ),
+              const SizedBox(height: 20),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+                decoration: BoxDecoration(color: surface, border: Border.all(color: border), borderRadius: BorderRadius.circular(24)),
+                child: Column(children: [
+                  Text('QR de $typeLabel · Turno $shiftLabel', textAlign: TextAlign.center, style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 5),
+                  Text(_selectedShiftRange, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: dark ? const Color(0xFFEFF2F1) : const Color(0xFFF1F3F3), border: Border.all(color: dark ? const Color(0xFFD1D9D8) : const Color(0xFFD1D9D8)), borderRadius: BorderRadius.circular(20)),
+                    child: SizedBox(width: qrSize, height: qrSize, child: _isLoading
+                        ? const Center(child: CircularProgressIndicator(color: teal))
+                        : _errorMessage != null
+                            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 34),
+                                const SizedBox(height: 8),
+                                Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12)),
+                                TextButton(onPressed: () => _loadQr(forceNew: true), child: const Text('Reintentar')),
+                              ]))
+                            : QrImageView(
+                                key: ValueKey('${_qrData?.qrCode}_${_selectedAttendanceType.name}_${_selectedShift.name}'),
+                                data: _attendanceQrPayload,
+                                version: QrVersions.auto,
+                                size: qrSize,
+                                backgroundColor: Colors.white,
+                                eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Color(0xFF151A19)),
+                                dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Color(0xFF151A19)),
+                              )),
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                    decoration: BoxDecoration(color: dark ? const Color(0xFF202B2F) : const Color(0xFFF1F3F3), borderRadius: BorderRadius.circular(24)),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const Icon(Icons.key_rounded, size: 16, color: teal),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text(_qrData == null ? 'PA-TURNO-——' : 'PA-TURNO-${_qrData!.qrCode.substring(_qrData!.qrCode.length > 4 ? _qrData!.qrCode.length - 4 : 0).toUpperCase()}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w500))),
+                      const SizedBox(width: 14),
+                      Icon(Icons.access_time_rounded, size: 16, color: muted),
+                      const SizedBox(width: 5),
+                      Text('Expira $timeLeft', style: TextStyle(color: muted, fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()])),
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(width: double.infinity, height: 52, child: ElevatedButton.icon(
+                    onPressed: (_isLoading || _isGeneratingNew) ? null : () => _loadQr(forceNew: true),
+                    icon: _isGeneratingNew ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(_isGeneratingNew ? 'Generando código QR…' : 'Regenerar código QR', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    style: ElevatedButton.styleFrom(backgroundColor: teal, foregroundColor: Colors.white, elevation: 0, shape: const StadiumBorder()),
+                  )),
+                  const SizedBox(height: 8),
+                  SizedBox(width: double.infinity, height: 52, child: OutlinedButton.icon(
+                    onPressed: _qrData == null ? null : _shareAttendanceQr,
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: const Text('Compartir código', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(foregroundColor: teal, side: BorderSide(color: border), backgroundColor: dark ? const Color(0xFF202B2F) : const Color(0xFFF1F3F3), shape: const StadiumBorder()),
+                  )),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              InkWell(
+                onTap: _showTodayAttendance,
+                borderRadius: BorderRadius.circular(22),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: surface, border: Border.all(color: border), borderRadius: BorderRadius.circular(22)),
+                  child: Row(children: [
+                    Container(width: 42, height: 42, decoration: BoxDecoration(color: dark ? const Color(0xFF202B2F) : const Color(0xFFF0F3F2), shape: BoxShape.circle), child: Icon(Icons.groups_2_outlined, color: teal, size: 21)),
+                    const SizedBox(width: 12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(_selectedAttendanceType == AttendanceType.CHECK_IN ? 'Entradas' : 'Salidas', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text('Registros del equipo de hoy', style: TextStyle(color: muted, fontSize: 12)),
+                    ])),
+                    Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9), decoration: BoxDecoration(color: dark ? const Color(0xFF202B2F) : const Color(0xFFF1F3F3), borderRadius: BorderRadius.circular(22)), child: Row(children: [Text('Ver lista', style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w600)), const SizedBox(width: 4), Icon(Icons.chevron_right_rounded, color: ink, size: 17)])),
+                  ]),
+                ),
+              ),
+            ])),
+          )),
+        ]),
+      ),
+    );
+  }
+
+  Widget _attendanceTypeTab(String label, AttendanceType type, Color teal, bool dark) {
+    final selected = _selectedAttendanceType == type;
+    return Expanded(child: InkWell(
+      onTap: () => setState(() => _selectedAttendanceType = type),
+      borderRadius: BorderRadius.circular(28),
+      child: Container(
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: selected ? teal : Colors.transparent, borderRadius: BorderRadius.circular(28)),
+        child: Text(label, style: TextStyle(color: selected ? Colors.white : (dark ? Colors.white : const Color(0xFF344054)), fontSize: 14, fontWeight: FontWeight.w700)),
+      ),
+    ));
+  }
+
+  String _formatCountdown(int seconds) {
+    if (seconds < 0) seconds = 0;
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _shareAttendanceQr() async {
+    try {
+      final painter = QrPainter(
+        data: _attendanceQrPayload,
+        version: QrVersions.auto,
+        errorCorrectionLevel: QrErrorCorrectLevel.H,
+        color: const Color(0xFF151A19),
+        emptyColor: Colors.white,
+        gapless: true,
+      );
+      final imageData = await painter.toImageData(1024);
+      if (imageData == null) throw StateError('No se pudo crear la imagen QR.');
+      await _qrShareChannel.invokeMethod<void>('shareQrImage', {
+        'image': imageData.buffer.asUint8List(
+          imageData.offsetInBytes,
+          imageData.lengthInBytes,
+        ),
+        'text': 'Código QR de ${_selectedAttendanceType == AttendanceType.CHECK_IN ? 'entrada' : 'salida'} · Turno ${_selectedShift.label}',
+        'fileName': 'asistencia_${_selectedAttendanceType.name.toLowerCase()}.png',
+      });
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('No se pudo compartir la imagen QR: ${error.message ?? 'error desconocido'}'),
+      ));
+    } on MissingPluginException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Compartir imagen QR no está disponible en esta plataforma.'),
+      ));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('No se pudo preparar la imagen QR: $error'),
+      ));
+    }
+  }
+
+  void _showTodayAttendance() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => TeamAttendanceTodayScreen(
+        initialType: _selectedAttendanceType,
+      ),
+    ));
+  }
+
   /// Vista de 1 columna: Celulares Android y iPhones
   Widget _buildSingleColumnLayout(
     BuildContext context,
@@ -372,7 +602,6 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
       children: [
         _buildHeaderBanner(isDark, isAttendance, subtitle),
         const SizedBox(height: 18),
-        _buildRotatedBadge(),
         _buildQrCard(context, isDark),
         const SizedBox(height: 18),
         if (_qrData != null && !_isLoading && _errorMessage == null) ...[
@@ -422,7 +651,6 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
           flex: 6,
           child: Column(
             children: [
-              _buildRotatedBadge(),
               _buildQrCard(context, isDark),
             ],
           ),
@@ -528,47 +756,6 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
   }
 
   /// Badge animado de rotación
-  Widget _buildRotatedBadge() {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      child: _justRotated
-          ? Container(
-              key: const ValueKey('rotated_badge'),
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF16A34A),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF16A34A).withValues(alpha: 0.45),
-                    blurRadius: 12,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.autorenew_rounded, color: Colors.white, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    '¡NUEVO QR GENERADO TRAS ESCANEO!',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11.5,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : const SizedBox.shrink(key: ValueKey('empty')),
-    );
-  }
-
-  /// Tarjeta del código QR
   Widget _buildQrCard(BuildContext context, bool isDark) {
     final qrSize = Responsive.qrDisplaySize(context);
 
@@ -578,16 +765,11 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: _justRotated ? const Color(0xFF16A34A) : Colors.transparent,
-          width: _justRotated ? 3.5 : 0,
-        ),
+        border: Border.all(color: Colors.transparent),
         boxShadow: [
           BoxShadow(
-            color: _justRotated
-                ? const Color(0xFF16A34A).withValues(alpha: 0.4)
-                : Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-            blurRadius: _justRotated ? 24 : 18,
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+            blurRadius: 18,
             offset: const Offset(0, 6),
           ),
         ],

@@ -29,6 +29,8 @@ dependencies:
   timezone: ^0.9.4
   local_notifier: ^0.1.6
   cached_network_image: ^3.4.1
+  flutter_cache_manager: ^3.4.1
+  path_provider: ^2.1.5
   quick_actions: ^1.1.1
   audioplayers: ^6.7.1
 
@@ -50,3 +52,4 @@ flutter:
     - assets/app_icon.jpg
     - assets/images/
     - assets/sounds/
+    - assets/fonts/

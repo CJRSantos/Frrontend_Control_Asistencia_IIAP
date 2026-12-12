@@ -58,3 +58,8 @@ Control Asistencia.ipa
 .env.*
 !.env.example
 windows_build_release/
+
+# Android release signing secrets (never commit keystores or passwords)
+android/key.properties
+*.jks
+*.keystore

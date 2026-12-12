@@ -56,7 +56,14 @@ class UsersService {
   // Actualizar perfil del usuario conectado
   static Future<UserModel> updateProfile(Map<String, dynamic> data) async {
     final response = await ApiClient.patch(ApiConfig.usersMe, body: data);
-    final user = UserModel.fromJson(response as Map<String, dynamic>);
+    var user = UserModel.fromJson(response as Map<String, dynamic>);
+    final cachedUser = StorageService.currentUser;
+    if (cachedUser != null &&
+        cachedUser.id == user.id &&
+        user.gender == null &&
+        cachedUser.gender != null) {
+      user = user.copyWith(gender: cachedUser.gender);
+    }
     await StorageService.updateCurrentUser(user);
     return user;
   }

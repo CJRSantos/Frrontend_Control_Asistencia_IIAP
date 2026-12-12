@@ -7,6 +7,7 @@ import '../../config/api_config.dart';
 import '../../models/event_model.dart';
 import '../../services/api_client.dart';
 import '../../services/event_service.dart';
+import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_button.dart';
@@ -41,6 +42,7 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
   int _secondsRemaining = _rotationSeconds;
   bool _justRotated = false;
   String _rotationReason = '';
+  bool _isAccessDenied = false;
 
   Timer? _countdownTimer;
   Timer? _pollingTimer;
@@ -49,6 +51,9 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
   @override
   void initState() {
     super.initState();
+    final currentUser =
+        StorageService.currentUserNotifier.value ?? StorageService.currentUser;
+    _isAccessDenied = currentUser?.isSupervisor == true;
     _selectedMode = widget.initialMode;
     _attendeesCount = widget.event.attendeesCount;
 
@@ -67,7 +72,7 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
     }
 
     _currentQrData = _generateDynamicQr();
-    _startTimers();
+    if (!_isAccessDenied) _startTimers();
   }
 
   @override
@@ -228,6 +233,32 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isAccessDenied) {
+      final ink = Theme.of(context).brightness == Brightness.dark
+          ? Colors.white
+          : const Color(0xFF0F172A);
+      return Scaffold(
+        backgroundColor: ThemeService.scaffoldBg(context),
+        appBar: AppBar(
+          backgroundColor: ThemeService.scaffoldBg(context),
+          title: Text('Código QR del evento', style: TextStyle(color: ink)),
+          leading: IconButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: Icon(Icons.arrow_back_rounded, color: ink),
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Tu rol de Supervisor no puede proyectar códigos QR de eventos.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+      );
+    }
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isTablet = Responsive.isTablet(context);

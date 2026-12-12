@@ -11,6 +11,17 @@ import 'desktop_oauth_service.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthService {
+  static UserModel _keepCachedGender(UserModel remoteUser) {
+    final cachedUser = StorageService.currentUser;
+    if (cachedUser != null &&
+        cachedUser.id == remoteUser.id &&
+        remoteUser.gender == null &&
+        cachedUser.gender != null) {
+      return remoteUser.copyWith(gender: cachedUser.gender);
+    }
+    return remoteUser;
+  }
+
   static Future<UserModel> login({
     required String email,
     required String password,
@@ -26,7 +37,7 @@ class AuthService {
 
     final token = response['access_token']?.toString() ?? '';
     final userJson = response['user'] as Map<String, dynamic>;
-    final user = UserModel.fromJson(userJson);
+    final user = _keepCachedGender(UserModel.fromJson(userJson));
 
     await StorageService.saveSession(
       token: token,
@@ -65,7 +76,7 @@ class AuthService {
 
     final token = response['access_token']?.toString() ?? '';
     final userJson = response['user'] as Map<String, dynamic>;
-    final user = UserModel.fromJson(userJson);
+    final user = _keepCachedGender(UserModel.fromJson(userJson));
 
     await StorageService.saveSession(
       token: token,
@@ -101,7 +112,7 @@ class AuthService {
 
       final token = response['access_token']?.toString() ?? '';
       final userJson = response['user'] as Map<String, dynamic>;
-      final user = UserModel.fromJson(userJson);
+      final user = _keepCachedGender(UserModel.fromJson(userJson));
 
       await StorageService.saveSession(
         token: token,
@@ -143,7 +154,7 @@ class AuthService {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        final user = UserModel.fromJson(data);
+        final user = _keepCachedGender(UserModel.fromJson(data));
         final String? currentPhoto = StorageService.currentUser?.photoUrl;
         final String? effectivePhoto = (user.photoUrl != null && user.photoUrl!.trim().isNotEmpty)
             ? user.photoUrl
@@ -177,7 +188,9 @@ class AuthService {
 
   static Future<UserModel> getProfile() async {
     final response = await ApiClient.get(ApiConfig.authMe);
-    final user = UserModel.fromJson(response as Map<String, dynamic>);
+    final user = _keepCachedGender(
+      UserModel.fromJson(response as Map<String, dynamic>),
+    );
     final String? currentPhoto = StorageService.currentUser?.photoUrl;
     final String? effectivePhoto = (user.photoUrl != null && user.photoUrl!.trim().isNotEmpty)
         ? user.photoUrl
@@ -261,7 +274,7 @@ class AuthService {
     );
     final token = response['access_token']?.toString() ?? '';
     final userJson = response['user'] as Map<String, dynamic>;
-    final user = UserModel.fromJson(userJson);
+    final user = _keepCachedGender(UserModel.fromJson(userJson));
     await StorageService.saveSession(
       token: token,
       user: user,
@@ -345,7 +358,7 @@ class AuthService {
 
     final data = response as Map<String, dynamic>;
     final userMap = (data['user'] is Map) ? (data['user'] as Map<String, dynamic>) : data;
-    final updatedUser = UserModel.fromJson(userMap);
+    final updatedUser = _keepCachedGender(UserModel.fromJson(userMap));
     final finalUser = updatedUser.email.isNotEmpty
         ? updatedUser
         : (StorageService.currentUser?.copyWith(email: cleanEmail) ?? updatedUser);

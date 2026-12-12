@@ -1,5 +1,6 @@
 // ignore_for_file: constant_identifier_names
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:local_notifier/local_notifier.dart';
@@ -17,47 +18,38 @@ class NotificationService {
   static final AudioPlayer _audioPlayer = AudioPlayer();
 
   static bool _isInitialized = false;
+  static Future<void> _attendanceReminderOperations = Future<void>.value();
+  static List<Object>? _appliedAttendanceSettings;
   static final Map<String, Future<void>> _eventReminderOperations = {};
   static final Set<String> _cancelledEventReminderIds = <String>{};
 
   static const String _keyNotificationsMuted = 'notifications_muted_v1';
+  static const String _keyNotificationInbox = 'notification_inbox_v1';
   static final ValueNotifier<bool> isMutedNotifier = ValueNotifier<bool>(false);
 
   static bool _cachedHapticEnabled = true;
   static bool _cachedHighPriorityDoze = true;
   static String _cachedTone = 'institucional';
 
+  static const Map<String, String> _toneSoundFiles = {
+    'institucional': 'sonido1',
+    'campana_suave': 'sonido2',
+    'alarma_energizada': 'sonido3',
+    'sistema': 'sonido4',
+  };
+
   static String getRawSoundResource(String tone) {
-    switch (tone) {
-      case 'campana_suave':
-        return 'sonido2';
-      case 'alarma_energizada':
-        return 'sonido3';
-      case 'sistema':
-        return 'sonido4';
-      case 'institucional':
-      default:
-        return 'sonido1';
-    }
+    return _toneSoundFiles[tone] ?? _toneSoundFiles['institucional']!;
   }
 
   static String getAssetSoundPath(String tone) {
-    switch (tone) {
-      case 'campana_suave':
-        return 'sounds/sonido2.mp3';
-      case 'alarma_energizada':
-        return 'sounds/sonido3.mp3';
-      case 'sistema':
-        return 'sounds/sonido4.mp3';
-      case 'institucional':
-      default:
-        return 'sounds/sonido1.mp3';
-    }
+    return 'sounds/${getRawSoundResource(tone)}.mp3';
   }
 
   static Future<void> previewTone(String tone) async {
     try {
       await _audioPlayer.stop();
+      if (tone == 'silencio') return;
       final soundPath = getAssetSoundPath(tone);
       await _audioPlayer.play(AssetSource(soundPath));
     } catch (e) {
@@ -79,6 +71,109 @@ class NotificationService {
       _cachedHighPriorityDoze = prefs.getBool('notif_high_priority_doze') ?? true;
       _cachedTone = prefs.getString('notif_alert_tone') ?? 'institucional';
     } catch (_) {}
+  }
+
+  static Future<List<Map<String, dynamic>>> getInbox() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyNotificationInbox);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      final entries = decoded
+          .whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .toList();
+      entries.sort((a, b) => DateTime.tryParse('${b['date']}')
+          ?.compareTo(DateTime.tryParse('${a['date']}') ?? DateTime(0)) ?? 0);
+      return entries;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> markInboxRead(String key) async {
+    final entries = await getInbox();
+    for (final entry in entries) {
+      if (entry['key'] == key) entry['read'] = true;
+    }
+    await _saveInbox(entries);
+  }
+
+  static Future<void> markAllInboxRead() async {
+    final entries = await getInbox();
+    for (final entry in entries) {
+      entry['read'] = true;
+    }
+    await _saveInbox(entries);
+  }
+
+  static Future<void> clearInbox() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_keyNotificationInbox);
+    } catch (_) {}
+  }
+
+  static Future<void> _saveInbox(List<Map<String, dynamic>> entries) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyNotificationInbox, jsonEncode(entries));
+    } catch (_) {}
+  }
+
+  static Future<void> _recordInboxEntry({
+    required int id,
+    required String title,
+    required String body,
+    DateTime? scheduledAt,
+  }) async {
+    final entries = await getInbox();
+    final date = scheduledAt ?? DateTime.now();
+    final key = scheduledAt == null
+        ? '$id-${DateTime.now().microsecondsSinceEpoch}'
+        : '$id-${date.millisecondsSinceEpoch}';
+    final existingIndex = entries.indexWhere((entry) => entry['key'] == key);
+    final previous = existingIndex == -1 ? null : entries[existingIndex];
+    final record = <String, dynamic>{
+      'key': key,
+      'id': id,
+      'title': title,
+      'body': body,
+      'date': date.toIso8601String(),
+      'read': previous?['read'] == true,
+      'scheduled': scheduledAt != null,
+      'cancelled': false,
+    };
+    if (existingIndex == -1) {
+      entries.add(record);
+    } else {
+      entries[existingIndex] = record;
+    }
+    final cutoff = DateTime.now().subtract(const Duration(days: 180));
+    entries.removeWhere((entry) {
+      final entryDate = DateTime.tryParse('${entry['date']}');
+      return entryDate != null && entryDate.isBefore(cutoff);
+    });
+    await _saveInbox(entries);
+  }
+
+  static Future<void> _markScheduledEntriesCancelled(int? id) async {
+    final entries = await getInbox();
+    final now = DateTime.now();
+    var changed = false;
+    for (final entry in entries) {
+      final date = DateTime.tryParse('${entry['date']}');
+      if (entry['scheduled'] == true &&
+          (id == null || entry['id'] == id) &&
+          date != null &&
+          date.isAfter(now) &&
+          entry['cancelled'] != true) {
+        entry['cancelled'] = true;
+        changed = true;
+      }
+    }
+    if (changed) await _saveInbox(entries);
   }
 
   /// Alterna el modo silencio de notificaciones. Devuelve true si quedó silenciado.
@@ -213,6 +308,7 @@ class NotificationService {
     // de tono acústico, vibración y prioridad sin quedar atado a la caché inmutable del canal anterior
     final String effectiveChannelId = '${channelId}_${_cachedTone}_${vib ? 'v1' : 'v0'}_${doze ? 'hi' : 'std'}';
 
+    final soundEnabled = _cachedTone != 'silencio';
     final String rawSound = getRawSoundResource(_cachedTone);
     final RawResourceAndroidNotificationSound androidSound =
         RawResourceAndroidNotificationSound(rawSound);
@@ -227,8 +323,8 @@ class NotificationService {
       icon: '@mipmap/ic_launcher',
       enableVibration: vib,
       vibrationPattern: vib ? Int64List.fromList([0, 250, 200, 250]) : null,
-      playSound: true,
-      sound: androidSound,
+      playSound: soundEnabled,
+      sound: soundEnabled ? androidSound : null,
       fullScreenIntent: false,
       category: AndroidNotificationCategory.reminder,
     );
@@ -236,8 +332,8 @@ class NotificationService {
     final darwinDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
-      presentSound: true,
-      sound: '$rawSound.mp3',
+      presentSound: soundEnabled,
+      sound: soundEnabled ? '$rawSound.mp3' : null,
     );
 
     return NotificationDetails(
@@ -264,14 +360,17 @@ class NotificationService {
         final notification = LocalNotification(
           title: title,
           body: body,
+          silent: _cachedTone == 'silencio',
         );
         await notification.show();
         previewTone(_cachedTone);
+        await _recordInboxEntry(id: id, title: title, body: body);
         return;
       }
 
       final details = _getNotificationDetails();
       await _notificationsPlugin.show(id, title, body, details, payload: payload);
+      await _recordInboxEntry(id: id, title: title, body: body);
     } catch (e) {
       debugPrint('Error mostrando notificación: $e');
     }
@@ -293,15 +392,29 @@ class NotificationService {
         await _notificationsPlugin.cancel(id);
       }
     } catch (_) {}
+    await _markScheduledEntriesCancelled(id);
   }
 
   /// Cancela todas las notificaciones programadas
-  static Future<void> cancelAll() async {
+  static Future<void> cancelAll() =>
+      _enqueueAttendanceReminderOperation(_cancelAll);
+
+  static Future<void> _cancelAll() async {
+    _appliedAttendanceSettings = null;
     try {
       if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
         await _notificationsPlugin.cancelAll();
       }
     } catch (_) {}
+    await _markScheduledEntriesCancelled(null);
+  }
+
+  static Future<void> _enqueueAttendanceReminderOperation(
+    Future<void> Function() operation,
+  ) {
+    final next = _attendanceReminderOperations.then((_) => operation());
+    _attendanceReminderOperations = next.catchError((Object _) {});
+    return next;
   }
 
   static Future<void> _cancelAttendanceAlarm(int baseId) async {
@@ -339,7 +452,7 @@ class NotificationService {
   }
 
   /// Programa recordatorios semanales de asistencia solo de lunes a viernes.
-  static Future<void> _scheduleWeekdayAlarms({
+  static Future<bool> _scheduleWeekdayAlarms({
     required int id,
     required String title,
     required String body,
@@ -347,7 +460,7 @@ class NotificationService {
     required int minute,
     bool skipToday = false,
   }) async {
-    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return true;
 
     try {
       final details = _getNotificationDetails();
@@ -385,31 +498,52 @@ class NotificationService {
             matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
           );
         }
+        await _recordInboxEntry(
+          id: notificationId,
+          title: title,
+          body: body,
+          scheduledAt: scheduledTime,
+        );
       }
       debugPrint('Recordatorios de asistencia programados de lunes a viernes para id=$id a las $hour:$minute');
+      return true;
     } catch (e) {
       debugPrint('Error programando recordatorio semanal id=$id: $e');
+      return false;
     }
   }
 
   /// Programa las alertas de asistencia institucional de lunes a viernes.
   static Future<void> scheduleAllAttendanceReminders({
     Set<int> skipTodayIds = const <int>{},
-  }) async {
+  }) {
+    final skippedIds = Set<int>.of(skipTodayIds);
+    return _enqueueAttendanceReminderOperation(
+      () => _scheduleAllAttendanceReminders(skippedIds),
+    );
+  }
+
+  static Future<void> _scheduleAllAttendanceReminders(
+    Set<int> skipTodayIds,
+  ) async {
     if (isMutedNotifier.value) {
-      await cancelAll();
+      await _cancelAll();
       return;
     }
 
     final prefs = await SharedPreferences.getInstance();
-    for (final id in [
+    const reminderIds = [
       ID_MORNING_ENTRY,
       ID_MORNING_EXIT,
       ID_AFTERNOON_ENTRY,
       ID_AFTERNOON_EXIT,
-    ]) {
-      await _cancelAttendanceAlarm(id);
-    }
+    ];
+    final dateKey = _attendanceReminderDateKey(DateTime.now());
+    final skippedToday = {
+      ...skipTodayIds,
+      for (final id in reminderIds)
+        if (prefs.getBool('attendance_skip_reminder_${id}_$dateKey') == true) id,
+    };
 
     final morningEntryEnabled = prefs.getBool('notif_morning_entry') ?? true;
     final morningExitEnabled = prefs.getBool('notif_morning_exit') ?? true;
@@ -420,11 +554,11 @@ class NotificationService {
     // Mañana: Alarma 07:45 AM (aviso oportuno antes del ingreso institucional)
     // Salida Mañana: 13:00 PM (01:00 PM - refrigerio)
     // Entrada Tarde: 14:00 PM (02:00 PM - hora oficial actualizada por el Inge)
-    // Salida Tarde: 18:30 PM (06:30 PM - fin de jornada laboral diaria)
+    // Salida Tarde: 19:00 (07:00 PM - fin de jornada laboral diaria)
     final morningEntryTime = prefs.getString('notif_morning_entry_time') ?? '07:45';
     final morningExitTime = prefs.getString('notif_morning_exit_time') ?? '13:00';
     final afternoonEntryTime = prefs.getString('notif_afternoon_entry_time') ?? '14:00';
-    final afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '18:30';
+    final afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '19:00';
 
     final mInParts = morningEntryTime.split(':');
     final mOutParts = morningExitTime.split(':');
@@ -443,61 +577,70 @@ class NotificationService {
     final aOutH = int.tryParse(aOutParts.first) ?? 18;
     final aOutM = int.tryParse(aOutParts.length > 1 ? aOutParts[1] : '30') ?? 30;
 
+    final settings = <Object>[
+      morningEntryEnabled, morningExitEnabled,
+      afternoonEntryEnabled, afternoonExitEnabled,
+      mInH, mInM, mOutH, mOutM, aInH, aInM, aOutH, aOutM,
+      _cachedHapticEnabled, _cachedHighPriorityDoze, _cachedTone,
+      if (skippedToday.isNotEmpty) dateKey,
+      ...reminderIds.where(skippedToday.contains),
+    ];
+    if (listEquals(_appliedAttendanceSettings, settings)) return;
+
+    _appliedAttendanceSettings = null;
+    for (final id in reminderIds) {
+      await _cancelAttendanceAlarm(id);
+    }
+    var success = true;
+
     // 1. Entrada Mañana
     if (morningEntryEnabled) {
-      await _scheduleWeekdayAlarms(
+      success = await _scheduleWeekdayAlarms(
         id: ID_MORNING_ENTRY,
         title: 'IIAP • Entrada Turno Mañana',
         body: '¡Buenos días! Recuerda registrar tu asistencia de ingreso al IIAP.',
         hour: mInH,
         minute: mInM,
-        skipToday: skipTodayIds.contains(ID_MORNING_ENTRY),
-      );
-    } else {
-      await _cancelAttendanceAlarm(ID_MORNING_ENTRY);
+        skipToday: skippedToday.contains(ID_MORNING_ENTRY),
+      ) && success;
     }
 
     // 2. Salida Mañana
     if (morningExitEnabled) {
-      await _scheduleWeekdayAlarms(
+      success = await _scheduleWeekdayAlarms(
         id: ID_MORNING_EXIT,
         title: 'IIAP • Salida Turno Mañana',
         body: '¡Hora de refrigerio! Recuerda marcar tu salida del turno de la mañana.',
         hour: mOutH,
         minute: mOutM,
-        skipToday: skipTodayIds.contains(ID_MORNING_EXIT),
-      );
-    } else {
-      await _cancelAttendanceAlarm(ID_MORNING_EXIT);
+        skipToday: skippedToday.contains(ID_MORNING_EXIT),
+      ) && success;
     }
 
     // 3. Entrada Tarde
     if (afternoonEntryEnabled) {
-      await _scheduleWeekdayAlarms(
+      success = await _scheduleWeekdayAlarms(
         id: ID_AFTERNOON_ENTRY,
         title: 'IIAP • Entrada Turno Tarde',
         body: 'Buenas tardes. Recuerda registrar tu asistencia de ingreso de la tarde.',
         hour: aInH,
         minute: aInM,
-        skipToday: skipTodayIds.contains(ID_AFTERNOON_ENTRY),
-      );
-    } else {
-      await _cancelAttendanceAlarm(ID_AFTERNOON_ENTRY);
+        skipToday: skippedToday.contains(ID_AFTERNOON_ENTRY),
+      ) && success;
     }
 
     // 4. Salida Tarde
     if (afternoonExitEnabled) {
-      await _scheduleWeekdayAlarms(
+      success = await _scheduleWeekdayAlarms(
         id: ID_AFTERNOON_EXIT,
         title: 'IIAP • Salida Turno Tarde',
         body: '¡Fin de jornada laboral! Recuerda marcar tu salida del turno de la tarde.',
         hour: aOutH,
         minute: aOutM,
-        skipToday: skipTodayIds.contains(ID_AFTERNOON_EXIT),
-      );
-    } else {
-      await _cancelAttendanceAlarm(ID_AFTERNOON_EXIT);
+        skipToday: skippedToday.contains(ID_AFTERNOON_EXIT),
+      ) && success;
     }
+    if (success) _appliedAttendanceSettings = settings;
   }
 
   /// Programa recordatorios para un evento institucional (1h antes, 15m antes y cierre)
@@ -604,6 +747,12 @@ class NotificationService {
                   UILocalNotificationDateInterpretation.absoluteTime,
             );
           }
+          await _recordInboxEntry(
+            id: id1Hour,
+            title: 'Evento IIAP en 1 hora',
+            body: 'En 1 hora inicia "$title" en $location.',
+            scheduledAt: oneHourBefore,
+          );
         }
 
         // Notificación anticipada según preferencia (por defecto 15 minutos antes)
@@ -633,6 +782,12 @@ class NotificationService {
                   UILocalNotificationDateInterpretation.absoluteTime,
             );
           }
+          await _recordInboxEntry(
+            id: id15Min,
+            title: '¡Tu evento IIAP comienza pronto!',
+            body: '"$title" inicia en $leadText en $location.',
+            scheduledAt: leadBefore,
+          );
         }
       }
 
@@ -669,6 +824,13 @@ class NotificationService {
                 UILocalNotificationDateInterpretation.absoluteTime,
           );
         }
+        await _recordInboxEntry(
+          id: idClose,
+          title: 'Cierre de Evento IIAP',
+          body:
+              'El evento "$title" ha culminado. Recuerda registrar tu salida o marcado final.',
+          scheduledAt: endDate,
+        );
       }
     } catch (e) {
       debugPrint('Error programando recordatorio de evento: $e');
@@ -750,14 +912,16 @@ class NotificationService {
         now.weekday == DateTime.sunday) {
       return;
     }
-    final dateKey =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final dateKey = _attendanceReminderDateKey(now);
     final prefs = await SharedPreferences.getInstance();
     final key = 'attendance_skip_reminder_${reminderId}_$dateKey';
     if (prefs.getBool(key) == true) return;
-    await scheduleAllAttendanceReminders(skipTodayIds: {reminderId});
     await prefs.setBool(key, true);
+    await scheduleAllAttendanceReminders(skipTodayIds: {reminderId});
   }
+
+  static String _attendanceReminderDateKey(DateTime date) =>
+      '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
   /// Gestiona la respuesta inteligente cuando el usuario marca asistencia en la app.
   static Future<void> onAttendanceMarked({
@@ -778,7 +942,7 @@ class NotificationService {
           // Suprimir el aviso de salida de hoy y conservar la recurrencia semanal.
           await _skipAttendanceReminderForToday(ID_AFTERNOON_EXIT);
         } else if (type == AttendanceType.CHECK_IN) {
-          // Asegurar que la alarma de salida a las 18:30 esté activa
+          // Asegurar que la alarma de salida a las 19:00 esté activa
           await scheduleAllAttendanceReminders();
         }
       }
@@ -852,7 +1016,7 @@ class NotificationService {
 
       // Regla Tarde:
       if (afternoonCheckIn != null && afternoonCheckOut == null) {
-        if (nowTotalMinutes >= 18 * 60 + 30) {
+        if (nowTotalMinutes >= 19 * 60) {
           final afternoonNotifKey = 'notif_afternoon_checkout_$dateKey';
           final alreadyNotified = prefs.getBool(afternoonNotifKey) == true;
           if (!alreadyNotified) {

@@ -1,12 +1,15 @@
-import '../../widgets/event_image_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
+import '../../services/connectivity_service.dart';
 import '../../services/event_service.dart';
 import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
+import '../../services/wallpaper_service.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/app_cached_avatar.dart';
+import '../../widgets/event_image_widget.dart';
 import 'create_event_screen.dart';
 import 'event_detail_screen.dart';
 
@@ -19,6 +22,17 @@ class EventsListScreen extends StatefulWidget {
 
 class _EventsListScreenState extends State<EventsListScreen>
     with SingleTickerProviderStateMixin {
+  static const List<String> _filterLabels = [
+    'Todos',
+    'Presencial',
+    'Virtual',
+    'Híbrido',
+    'Favoritos',
+    'Mis asistencias',
+    'Próximos',
+    'Finalizados',
+  ];
+
   late TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
   bool _isLoading = true;
@@ -28,8 +42,10 @@ class _EventsListScreenState extends State<EventsListScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
-    _tabController.addListener(() => setState(() {}));
+    _tabController = TabController(length: _filterLabels.length, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _loadEvents();
     _loadFavorites();
   }
@@ -83,29 +99,118 @@ class _EventsListScreenState extends State<EventsListScreen>
     );
   }
 
+  Color _cardBg(BuildContext context) {
+    final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
+    return hasWallpaper
+        ? ThemeService.cardBg(context).withValues(alpha: 0.85)
+        : ThemeService.cardBg(context);
+  }
+
+  Color _cardBorder(BuildContext context) {
+    return ThemeService.cardBorder(context);
+  }
+
   String _formatDate(DateTime date) {
     const months = [
-      'Ene',
-      'Feb',
-      'Mar',
-      'Abr',
-      'May',
-      'Jun',
-      'Jul',
-      'Ago',
-      'Set',
-      'Oct',
-      'Nov',
-      'Dic'
+      'ene',
+      'feb',
+      'mar',
+      'abr',
+      'may',
+      'jun',
+      'jul',
+      'ago',
+      'sep',
+      'oct',
+      'nov',
+      'dic'
     ];
-    return '${date.day.toString().padLeft(2, '0')} ${months[date.month - 1]} ${date.year}';
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
   String _formatTime(DateTime date) {
-    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
-    final ampm = date.hour >= 12 ? 'p. m.' : 'a. m.';
-    return '${hour.toString().padLeft(2, '0')}:$minute $ampm';
+    return '$hour:$minute';
+  }
+
+  /// Extrae el nombre real del creador del evento desde el modelo sin generar
+  /// errores de compilación sin importar qué campo opcional tenga definido.
+  String _extractCreatorName(EventModel event) {
+    final dyn = event as dynamic;
+    try {
+      final v = dyn.creatorName;
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    try {
+      final v = dyn.createdByName;
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    try {
+      final v = dyn.organizerName;
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    try {
+      final v = dyn.organizer;
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    try {
+      final v = dyn.creator?.fullName;
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    try {
+      final v = dyn.createdBy?.fullName;
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    try {
+      final v = dyn.user?.fullName;
+      if (v is String && v.trim().isNotEmpty) return v.trim();
+    } catch (_) {}
+    return '';
+  }
+
+  String _getCreatorLabel(EventModel event) {
+    final creator = _extractCreatorName(event);
+    if (creator.isNotEmpty) return 'Creado por $creator';
+    return 'Evento institucional';
+  }
+
+  /// Detecta la modalidad del evento (Presencial, Virtual o Híbrido) a partir
+  /// de la ubicación o descripción del evento registrado.
+  String _detectModality(EventModel event) {
+    final haystack =
+        '${event.location} ${event.description} ${event.title}'.toLowerCase();
+    final hasVirtual = haystack.contains('meet') ||
+        haystack.contains('zoom') ||
+        haystack.contains('teams') ||
+        haystack.contains('virtual') ||
+        haystack.contains('online') ||
+        haystack.contains('en línea') ||
+        haystack.contains('enlace');
+    final hasHybrid = haystack.contains('híbrido') ||
+        haystack.contains('hibrido') ||
+        haystack.contains('streaming') ||
+        (hasVirtual &&
+            (haystack.contains('auditorio') ||
+                haystack.contains('piso') ||
+                haystack.contains('sede') ||
+                haystack.contains('sala') ||
+                haystack.contains('hotel')));
+
+    if (hasHybrid) return 'Híbrido';
+    if (hasVirtual) return 'Virtual';
+    return 'Presencial';
+  }
+
+  IconData _modalityIcon(String modality) {
+    switch (modality) {
+      case 'Virtual':
+        return Icons.videocam_outlined;
+      case 'Híbrido':
+        return Icons.hub_outlined;
+      default:
+        return Icons.location_on_outlined;
+    }
   }
 
   List<EventModel> _filterEvents(
@@ -114,219 +219,409 @@ class _EventsListScreenState extends State<EventsListScreen>
     final now = DateTime.now();
 
     return allEvents.where((e) {
+      final creatorName = _extractCreatorName(e).toLowerCase();
       final matchesQuery = query.isEmpty ||
           e.title.toLowerCase().contains(query) ||
           e.location.toLowerCase().contains(query) ||
-          e.description.toLowerCase().contains(query);
+          e.description.toLowerCase().contains(query) ||
+          creatorName.contains(query);
 
       if (!matchesQuery) return false;
 
       final isFinished = e.status == EventStatus.CANCELLED ||
           e.status == EventStatus.COMPLETED ||
           !e.endDate.isAfter(now);
-      if (tabIndex == 1) {
-        // En curso o próximos
-        return !isFinished;
-      } else if (tabIndex == 2) {
-        return isFinished;
-      } else if (tabIndex == 3) {
-        // Mis Asistencias
-        return currentUser != null && e.isUserModelRegistered(currentUser);
-      } else if (tabIndex == 4) {
-        return _favoriteEventIds.contains(e.id);
+      final modality = _detectModality(e);
+
+      switch (tabIndex) {
+        case 1: // Presencial
+          return modality == 'Presencial';
+        case 2: // Virtual
+          return modality == 'Virtual';
+        case 3: // Híbrido
+          return modality == 'Híbrido';
+        case 4: // Favoritos
+          return _favoriteEventIds.contains(e.id);
+        case 5: // Mis asistencias
+          return currentUser != null && e.isUserModelRegistered(currentUser);
+        case 6: // Próximos
+          return !isFinished;
+        case 7: // Finalizados
+          return isFinished;
+        default: // Todos
+          return true;
       }
-      return true; // Todos
     }).toList();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final currentUser = StorageService.currentUser;
-    final canCreate = currentUser?.canManageAttendanceQr == true;
-    const filterLabels = [
-      'Todos',
-      'Próximos',
-      'Finalizados',
-      'Mis Asistencias',
-      'Favoritos',
-    ];
+  Widget _buildTopUserHeader(
+      BuildContext context, UserModel? user, Color primaryColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const darkSlate = Color(0xFF0F172A);
+    final name = user?.fullName ?? 'Colaborador';
+    final position = user?.position?.isNotEmpty == true
+        ? user!.position!
+        : (user?.role.displayName ?? 'Colaborador');
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Explorar Eventos',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        elevation: 0,
-        backgroundColor: ThemeService.cardBg(context),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      decoration: BoxDecoration(
+        color: _cardBg(context),
+        border: Border(bottom: BorderSide(color: _cardBorder(context))),
       ),
-      floatingActionButton: canCreate
-          ? FloatingActionButton.extended(
-              backgroundColor: ThemeService.primaryColor(context),
-              onPressed: () async {
-                final created = await Navigator.of(context).push(
-                  _fastRoute(const CreateEventScreen()),
-                );
-                if (created == true) {
-                  _loadEvents();
-                }
-              },
-              icon: const Icon(Icons.add_rounded, color: Colors.white),
-              label: const Text(
-                'Crear Evento',
-                style:
-                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-            )
-          : null,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Buscador
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
-              child: Responsive.constrained(
-                context,
-                maxTabletWidth: 700,
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                  decoration: InputDecoration(
-                    hintText: 'Buscar por título, artista o lugar...',
-                    hintStyle: TextStyle(
-                      fontSize: 13,
-                      color: isDark
-                          ? const Color(0xFF64748B)
-                          : const Color(0xFF94A3B8),
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      color: ThemeService.primaryColor(context),
-                      size: 20,
-                    ),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: isDark
-                        ? ThemeService.cardBg(context)
-                        : const Color(0xFFF8FAFC),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(
-                        color: isDark
-                            ? ThemeService.cardBorder(context)
-                            : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(
-                        color: isDark
-                            ? ThemeService.cardBorder(context)
-                            : const Color(0xFFE2E8F0),
+      child: Row(
+        children: [
+          AppCachedAvatar(
+            imageUrl: user?.photoUrl,
+            name: name,
+            size: 44,
+            backgroundColor: primaryColor,
+            textColor: Colors.white,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: 20,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: isDark ? Colors.white : darkSlate,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                 ),
-              ),
+                Text(
+                  position,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF64748B),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
             ),
-
-            SizedBox(
-              height: 32,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                itemCount: filterLabels.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 6),
-                itemBuilder: (context, index) {
-                  final selected = _tabController.index == index;
-                  return GestureDetector(
-                    onTap: () => _tabController.animateTo(index),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 11, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? ThemeService.primaryColor(context)
-                            : (isDark
-                                ? const Color(0xFF10251B)
-                                : const Color(0xFFE9F0EC)),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        filterLabels[index],
-                        style: TextStyle(
-                          color: selected
-                              ? Colors.white
-                              : (isDark
-                                  ? const Color(0xFFB8C8BF)
-                                  : const Color(0xFF52635A)),
-                          fontSize: 10.5,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w600,
-                        ),
-                      ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: ConnectivityService.isOnlineNotifier,
+            builder: (context, online, _) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+              decoration: BoxDecoration(
+                color: online
+                    ? const Color(0xFFD2F3E2)
+                    : const Color(0xFFFCE2E2),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.circle,
+                    size: 8,
+                    color: online ? const Color(0xFF18794E) : Colors.red,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    online ? 'En línea' : 'Offline',
+                    style: TextStyle(
+                      color: online
+                          ? const Color(0xFF155D42)
+                          : Colors.red.shade800,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
-
-            // Contenido por pestañas
-            Expanded(
-              child: ValueListenableBuilder<List<EventModel>>(
-                valueListenable: EventService.eventsNotifier,
-                builder: (context, allEvents, _) {
-                  if (_isLoading && allEvents.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-
-                  return TabBarView(
-                    controller: _tabController,
-                    children: List.generate(
-                      5,
-                      (index) => _buildEventList(
-                        context,
-                        _filterEvents(allEvents, index, currentUser),
-                        currentUser,
-                        index,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        ThemeService.themeModeNotifier,
+        ThemeService.accentColorNotifier,
+        WallpaperService.wallpaperNotifier,
+      ]),
+      builder: (context, _) {
+        final theme = Theme.of(context);
+        final isDark = theme.brightness == Brightness.dark;
+        final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
+        final primaryColor = ThemeService.primaryColor(context);
+        const darkSlate = Color(0xFF0F172A);
+
+        return ValueListenableBuilder<UserModel?>(
+          valueListenable: StorageService.currentUserNotifier,
+          builder: (context, notifierUser, _) {
+            final currentUser = notifierUser ?? StorageService.currentUser;
+            final canCreate = currentUser != null &&
+                !currentUser.isSupervisor &&
+                currentUser.canManageEvents;
+
+            return Scaffold(
+              backgroundColor: hasWallpaper
+                  ? Colors.transparent
+                  : ThemeService.scaffoldBg(context),
+              floatingActionButton: canCreate
+                  ? FloatingActionButton.extended(
+                      backgroundColor: primaryColor,
+                      onPressed: () async {
+                        final created = await Navigator.of(context).push(
+                          _fastRoute(const CreateEventScreen()),
+                        );
+                        if (created == true) {
+                          _loadEvents();
+                        }
+                      },
+                      icon: const Icon(Icons.add_rounded, color: Colors.white),
+                      label: const Text(
+                        'Crear Evento',
+                        style: TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                    )
+                  : null,
+              body: SafeArea(
+                top: true,
+                bottom: false,
+                child: ValueListenableBuilder<List<EventModel>>(
+                  valueListenable: EventService.eventsNotifier,
+                  builder: (context, allEvents, _) {
+                    final currentEvents = _filterEvents(
+                        allEvents, _tabController.index, currentUser);
+
+                    return Column(
+                      children: [
+                        // 1. HEADER SUPERIOR DE USUARIO (Igual que Perfil e Historial)
+                        _buildTopUserHeader(context, currentUser, primaryColor),
+
+                        // 2. TÍTULO "Eventos" + CONTADOR + BUSCADOR + FILTROS
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+                          child: Responsive.constrained(
+                            context,
+                            maxTabletWidth: 720,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Eventos',
+                                        style: TextStyle(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.3,
+                                          color:
+                                              isDark ? Colors.white : darkSlate,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${currentEvents.length} ${currentEvents.length == 1 ? 'evento' : 'eventos'}',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: isDark
+                                            ? const Color(0xFF94A3B8)
+                                            : const Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+
+                                // Buscador pill (igual al mockup)
+                                TextField(
+                                  controller: _searchController,
+                                  onChanged: (val) =>
+                                      setState(() => _searchQuery = val),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark ? Colors.white : darkSlate,
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText:
+                                        'Buscar por nombre, creador o lugar...',
+                                    hintStyle: TextStyle(
+                                      fontSize: 12.5,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF475569),
+                                    ),
+                                    prefixIcon: Icon(
+                                      Icons.search_rounded,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                      size: 19,
+                                    ),
+                                    suffixIcon: _searchQuery.isNotEmpty
+                                        ? IconButton(
+                                            icon: const Icon(
+                                                Icons.clear_rounded,
+                                                size: 17),
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              setState(() => _searchQuery = '');
+                                            },
+                                          )
+                                        : null,
+                                    filled: true,
+                                    fillColor: _cardBg(context),
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 11),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(24),
+                                      borderSide: BorderSide(
+                                          color: _cardBorder(context)),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(24),
+                                      borderSide: BorderSide(
+                                          color: _cardBorder(context)),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(24),
+                                      borderSide: BorderSide(
+                                          color: primaryColor, width: 1.4),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // 3. PÍLDORAS DE FILTRO HORIZONTALES
+                        SizedBox(
+                          height: 34,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            itemCount: _filterLabels.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, index) {
+                              final selected = _tabController.index == index;
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () => _tabController.animateTo(index),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 15, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? primaryColor
+                                        : (isDark
+                                            ? ThemeService.containerColor(
+                                                    context)
+                                                .withValues(alpha: 0.35)
+                                            : const Color(0xFFF1F4F4)),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: selected
+                                          ? primaryColor
+                                          : _cardBorder(context)
+                                              .withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _filterLabels[index],
+                                    style: TextStyle(
+                                      color: selected
+                                          ? (primaryColor.computeLuminance() >
+                                                  0.52
+                                              ? const Color(0xFF102027)
+                                              : Colors.white)
+                                          : (isDark
+                                              ? const Color(0xFFCBD5E1)
+                                              : const Color(0xFF334155)),
+                                      fontSize: 12,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // 4. CONTENIDO POR PESTAÑAS
+                        Expanded(
+                          child: _isLoading && allEvents.isEmpty
+                              ? Center(
+                                  child: CircularProgressIndicator(
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                        primaryColor),
+                                  ),
+                                )
+                              : TabBarView(
+                                  controller: _tabController,
+                                  children: List.generate(
+                                    _filterLabels.length,
+                                    (index) => _buildEventList(
+                                      context,
+                                      _filterEvents(
+                                          allEvents, index, currentUser),
+                                      currentUser,
+                                      index,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
   Widget _buildEventList(BuildContext context, List<EventModel> events,
       UserModel? currentUser, int tabIndex) {
+    final primaryColor = ThemeService.primaryColor(context);
+
     if (events.isEmpty) {
-      final isMyAttendanceTab = tabIndex == 3;
       final isFavoritesTab = tabIndex == 4;
+      final isMyAttendanceTab = tabIndex == 5;
 
       return RefreshIndicator(
         onRefresh: _loadEvents,
+        color: primaryColor,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 70, horizontal: 24),
+            padding: const EdgeInsets.symmetric(vertical: 64, horizontal: 24),
             child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -334,22 +629,17 @@ class _EventsListScreenState extends State<EventsListScreen>
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: isMyAttendanceTab
-                          ? const Color(0xFF16A34A).withValues(alpha: 0.12)
-                          : ThemeService.primaryColor(context)
-                              .withValues(alpha: 0.1),
+                      color: primaryColor.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       isFavoritesTab
                           ? Icons.favorite_border_rounded
                           : (isMyAttendanceTab
-                              ? Icons.verified_rounded
+                              ? Icons.verified_outlined
                               : Icons.event_busy_rounded),
-                      size: 48,
-                      color: isMyAttendanceTab
-                          ? const Color(0xFF16A34A)
-                          : ThemeService.primaryColor(context),
+                      size: 44,
+                      color: primaryColor,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -367,10 +657,10 @@ class _EventsListScreenState extends State<EventsListScreen>
                     _searchQuery.isNotEmpty
                         ? 'No hay eventos que coincidan con la búsqueda.'
                         : (isFavoritesTab
-                            ? 'Guarda eventos con el corazón para encontrarlos aquí.'
+                            ? 'Toca el corazón en un evento para guardarlo aquí.'
                             : (isMyAttendanceTab
-                            ? 'Aún no has registrado tu asistencia a ningún evento institucional. Cuando escanees el QR de un evento o seas acreditado, tu constancia aparecerá aquí.'
-                                : 'No hay eventos disponibles en esta sección.')),
+                                ? 'Aún no has registrado tu asistencia a ningún evento institucional. Cuando escanees el QR de un evento o seas acreditado, tu constancia aparecerá aquí.'
+                                : 'No hay eventos disponibles en esta categoría.')),
                     style: TextStyle(
                         color: ThemeService.subtextColor(context),
                         fontSize: 13),
@@ -380,14 +670,13 @@ class _EventsListScreenState extends State<EventsListScreen>
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: ThemeService.primaryColor(context),
+                        backgroundColor: primaryColor,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                        shape: const StadiumBorder(),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
+                            horizontal: 18, vertical: 10),
                       ),
-                      onPressed: () => _tabController.animateTo(1),
+                      onPressed: () => _tabController.animateTo(6),
                       icon: const Icon(Icons.explore_outlined, size: 18),
                       label: const Text('Explorar Próximos Eventos',
                           style: TextStyle(
@@ -404,14 +693,19 @@ class _EventsListScreenState extends State<EventsListScreen>
 
     return RefreshIndicator(
       onRefresh: _loadEvents,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 90),
-        itemCount: events.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          final event = events[index];
-          return _buildEventCard(context, event, currentUser);
-        },
+      color: primaryColor,
+      child: Responsive.constrained(
+        context,
+        maxTabletWidth: 720,
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 90),
+          itemCount: events.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 14),
+          itemBuilder: (context, index) {
+            final event = events[index];
+            return _buildEventCard(context, event, currentUser);
+          },
+        ),
       ),
     );
   }
@@ -420,46 +714,61 @@ class _EventsListScreenState extends State<EventsListScreen>
       BuildContext context, EventModel event, UserModel? currentUser) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = ThemeService.primaryColor(context);
+    const darkSlate = Color(0xFF0F172A);
+
     final now = DateTime.now();
-    final isCurrentlyActive = event.status != EventStatus.CANCELLED &&
-        event.status != EventStatus.COMPLETED &&
-        !now.isBefore(event.startDate) &&
-        now.isBefore(event.endDate);
+    final isFinished = event.status == EventStatus.CANCELLED ||
+        event.status == EventStatus.COMPLETED ||
+        !event.endDate.isAfter(now);
+    final isCurrentlyActive = !isFinished && !now.isBefore(event.startDate);
+
     final statusLabel = isCurrentlyActive
         ? 'En curso'
-        : (event.status == EventStatus.CANCELLED ||
-                event.status == EventStatus.COMPLETED ||
-                !event.endDate.isAfter(now)
-            ? 'Finalizado'
-            : 'Próximo');
-    final displayAttendees = event.attendees.length >= event.attendeesCount
-        ? event.attendees.length
-        : event.attendeesCount;
+        : (isFinished ? 'Finalizado' : 'Próximo');
+
+    final modality = _detectModality(event);
+    final isFavorite = _favoriteEventIds.contains(event.id);
+    final hasImage =
+        event.imageUrl != null && event.imageUrl!.trim().isNotEmpty;
+
+    final mutedText =
+        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final bodyText =
+        isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155);
+
+    final Color statusBadgeBg = isCurrentlyActive
+        ? primaryColor
+        : (isFinished
+            ? (isDark ? const Color(0xFF27343A) : const Color(0xFFF1F5F9))
+            : primaryColor.withValues(alpha: 0.92));
+    final Color statusBadgeFg = isFinished
+        ? (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155))
+        : (primaryColor.computeLuminance() > 0.52
+            ? const Color(0xFF102027)
+            : Colors.white);
 
     return InkWell(
       onTap: () async {
         final result = await Navigator.of(context).push(
           _fastRoute(EventDetailScreen(event: event)),
         );
+        await _loadFavorites();
         if (result == true && mounted) {
           _loadEvents();
         }
       },
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(20),
       child: Container(
         decoration: BoxDecoration(
-          color: ThemeService.cardBg(context),
+          color: _cardBg(context),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isCurrentlyActive
-                ? const Color(0xFF16A34A).withValues(alpha: 0.55)
-                : ThemeService.cardBorder(context),
-          ),
+          border: Border.all(color: _cardBorder(context), width: 1.1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.035),
-              blurRadius: 16,
-              offset: const Offset(0, 5),
+              color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.03),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -467,10 +776,10 @@ class _EventsListScreenState extends State<EventsListScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (event.imageUrl != null &&
-                event.imageUrl!.trim().isNotEmpty) ...[
+            // IMAGEN SUPERIOR CON BADGES (Estado + Modalidad) Y CORAZÓN DE FAVORITO
+            if (hasImage)
               SizedBox(
-                height: 154,
+                height: 158,
                 width: double.infinity,
                 child: Stack(
                   fit: StackFit.expand,
@@ -483,265 +792,330 @@ class _EventsListScreenState extends State<EventsListScreen>
                       ),
                       child: EventImageWidget(
                         imageUrl: event.imageUrl,
-                        height: 154,
+                        height: 158,
                         width: double.infinity,
                         fit: BoxFit.cover,
                       ),
                     ),
                     Positioned(
-                      left: 10,
-                      top: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: isCurrentlyActive
-                              ? const Color(0xFF087D45).withValues(alpha: 0.94)
-                              : Colors.black.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.circle,
-                                size: 6,
-                                color: isCurrentlyActive
-                                    ? const Color(0xFF8AF0B2)
-                                    : const Color(0xFFCBD5D1)),
-                            const SizedBox(width: 5),
-                            Text(statusLabel,
-                                style: const TextStyle(
-                                    color: Colors.white,
+                      left: 12,
+                      top: 12,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: statusBadgeBg,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isCurrentlyActive) ...[
+                                  const Icon(Icons.circle,
+                                      size: 6, color: Color(0xFF6EE7B7)),
+                                  const SizedBox(width: 5),
+                                ],
+                                Text(
+                                  statusLabel,
+                                  style: TextStyle(
+                                    color: statusBadgeFg,
                                     fontSize: 11,
-                                    fontWeight: FontWeight.w700)),
-                          ],
-                        ),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF172127)
+                                      .withValues(alpha: 0.92)
+                                  : Colors.white.withValues(alpha: 0.94),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              modality,
+                              style: TextStyle(
+                                color: isDark ? Colors.white : darkSlate,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Positioned(
-                      top: 3,
-                      right: 3,
+                      top: 10,
+                      right: 10,
                       child: Material(
-                        color: Colors.black.withValues(alpha: 0.55),
+                        color: isDark
+                            ? const Color(0xFF172127).withValues(alpha: 0.9)
+                            : Colors.white.withValues(alpha: 0.95),
                         shape: const CircleBorder(),
-                        child: IconButton(
-                          tooltip: _favoriteEventIds.contains(event.id)
-                              ? 'Quitar de favoritos'
-                              : 'Agregar a favoritos',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => _toggleFavorite(event),
-                          icon: Icon(
-                            _favoriteEventIds.contains(event.id)
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            color: _favoriteEventIds.contains(event.id)
-                                ? const Color(0xFF22C55E)
-                                : Colors.white,
-                            size: 19,
+                        elevation: 1,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _toggleFavorite(event),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Icon(
+                              isFavorite
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: isFavorite
+                                  ? const Color(0xFFEF4444)
+                                  : (isDark
+                                      ? const Color(0xFFCBD5E1)
+                                      : const Color(0xFF334155)),
+                              size: 18,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ] else ...[
+              )
+            else
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
+                padding: const EdgeInsets.fromLTRB(16, 14, 14, 0),
                 child: Row(
                   children: [
-                    Text(statusLabel,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: statusBadgeBg,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isCurrentlyActive) ...[
+                            const Icon(Icons.circle,
+                                size: 6, color: Color(0xFF6EE7B7)),
+                            const SizedBox(width: 5),
+                          ],
+                          Text(
+                            statusLabel,
+                            style: TextStyle(
+                              color: statusBadgeFg,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        modality,
                         style: TextStyle(
-                            color: isCurrentlyActive
-                                ? const Color(0xFF16A34A)
-                                : ThemeService.subtextColor(context),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700)),
+                          color: isDark ? Colors.white : darkSlate,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                     const Spacer(),
-                    IconButton(
-                      tooltip: _favoriteEventIds.contains(event.id)
-                          ? 'Quitar de favoritos'
-                          : 'Agregar a favoritos',
-                      onPressed: () => _toggleFavorite(event),
-                      icon: Icon(
-                        _favoriteEventIds.contains(event.id)
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        color: _favoriteEventIds.contains(event.id)
-                            ? const Color(0xFF22C55E)
-                            : ThemeService.subtextColor(context),
+                    InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _toggleFavorite(event),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Icon(
+                          isFavorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: isFavorite
+                              ? const Color(0xFFEF4444)
+                              : mutedText,
+                          size: 19,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+
+            // CUERPO DE LA TARJETA
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Título
                   Text(
                     event.title,
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                      height: 1.25,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? Colors.white : darkSlate,
+                      height: 1.22,
                       letterSpacing: -0.2,
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  const SizedBox(height: 6),
 
-                  if (event.description.trim().isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      event.description,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: ThemeService.subtextColor(context),
-                        height: 1.3,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-
-                  const SizedBox(height: 11),
-
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF071710) : const Color(0xFFF0FDF4),
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(color: const Color(0xFF16A34A).withValues(alpha: 0.18)),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            _eventInfoIcon(Icons.calendar_month_rounded),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(_formatDate(event.startDate), style: TextStyle(
-                                    color: isDark ? Colors.white : const Color(0xFF10251A),
-                                    fontSize: 12, fontWeight: FontWeight.w700)),
-                                  const SizedBox(height: 2),
-                                  Text('${_formatTime(event.startDate)} - ${_formatTime(event.endDate)} (Hora Perú)',
-                                    style: TextStyle(color: ThemeService.subtextColor(context), fontSize: 10)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 7),
-                        Row(
-                          children: [
-                            _eventInfoIcon(Icons.location_on_outlined),
-                            const SizedBox(width: 8),
-                            Expanded(child: Text(event.location, maxLines: 2, overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: isDark ? Colors.white : const Color(0xFF10251A),
-                                fontSize: 12, fontWeight: FontWeight.w700))),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: ThemeService.cardBorder(context)),
-                  const SizedBox(height: 2),
+                  // Creado por [Nombre] (igual al diseño)
                   Row(
                     children: [
-                      if (event.attendees.isNotEmpty)
-                        SizedBox(
-                          width: (event.attendees.length.clamp(1, 3) * 15 + 5)
-                              .toDouble(),
-                          height: 23,
-                          child: Stack(
-                            children: [
-                              for (var i = 0;
-                                  i < event.attendees.length.clamp(0, 3);
-                                  i++)
-                                Positioned(
-                                  left: i * 12,
-                                  child: CircleAvatar(
-                                    radius: 10,
-                                    backgroundColor: const [
-                                      Color(0xFF0D9488),
-                                      Color(0xFF16A34A),
-                                      Color(0xFF2563EB),
-                                    ][i],
-                                    child: Text(
-                                      event.attendees[i].userName.isEmpty
-                                          ? '?'
-                                          : event.attendees[i].userName[0]
-                                              .toUpperCase(),
-                                      style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                      Icon(Icons.person_outline_rounded,
+                          size: 14, color: mutedText),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _getCreatorLabel(event),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: mutedText,
+                            fontWeight: FontWeight.w500,
                           ),
-                        ),
-                      if (displayAttendees > 0) ...[
-                        if (event.attendees.isNotEmpty)
-                          const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            '$displayAttendees asistentes',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: ThemeService.primaryColor(context),
-                            ),
-                          ),
-                        ),
-                      ] else
-                        const Spacer(),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: () async {
-                          final result = await Navigator.of(context).push(
-                            _fastRoute(EventDetailScreen(event: event)),
-                          );
-                          if (result == true && mounted) _loadEvents();
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF0DB978),
-                          foregroundColor: const Color(0xFF062219),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 7),
-                          minimumSize: const Size(0, 34),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11)),
-                          textStyle: const TextStyle(
-                              fontSize: 11.5, fontWeight: FontWeight.w700),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('Ver detalles'),
-                            SizedBox(width: 3),
-                            Icon(Icons.chevron_right_rounded, size: 16),
-                          ],
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Fila Fecha + Hora
+                  Row(
+                    children: [
+                      Icon(Icons.calendar_today_outlined,
+                          size: 14, color: primaryColor),
+                      const SizedBox(width: 6),
+                      Text(
+                        _formatDate(event.startDate),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: bodyText,
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                      Icon(Icons.schedule_rounded,
+                          size: 14, color: primaryColor),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${_formatTime(event.startDate)} - ${_formatTime(event.endDate)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: bodyText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Fila Lugar con ícono según modalidad
+                  Row(
+                    children: [
+                      Icon(_modalityIcon(modality),
+                          size: 15, color: primaryColor),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          event.location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: bodyText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Botón ancho completo tipo Stadium ("Ver detalles ->")
+                  SizedBox(
+                    width: double.infinity,
+                    height: 42,
+                    child: isFinished
+                        ? OutlinedButton(
+                            onPressed: () async {
+                              final result = await Navigator.of(context).push(
+                                _fastRoute(EventDetailScreen(event: event)),
+                              );
+                              await _loadFavorites();
+                              if (result == true && mounted) _loadEvents();
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: primaryColor,
+                              side: BorderSide(color: _cardBorder(context)),
+                              shape: const StadiumBorder(),
+                            ),
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Ver detalles',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                SizedBox(width: 6),
+                                Icon(Icons.arrow_forward_rounded, size: 16),
+                              ],
+                            ),
+                          )
+                        : FilledButton(
+                            onPressed: () async {
+                              final result = await Navigator.of(context).push(
+                                _fastRoute(EventDetailScreen(event: event)),
+                              );
+                              await _loadFavorites();
+                              if (result == true && mounted) _loadEvents();
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: primaryColor,
+                              foregroundColor:
+                                  primaryColor.computeLuminance() > 0.52
+                                      ? const Color(0xFF102027)
+                                      : Colors.white,
+                              shape: const StadiumBorder(),
+                            ),
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Ver detalles',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                SizedBox(width: 6),
+                                Icon(Icons.arrow_forward_rounded, size: 16),
+                              ],
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -751,14 +1125,4 @@ class _EventsListScreenState extends State<EventsListScreen>
       ),
     );
   }
-
-  Widget _eventInfoIcon(IconData icon) => Container(
-        width: 22,
-        height: 22,
-        decoration: BoxDecoration(
-          color: const Color(0xFF16A34A).withValues(alpha: 0.12),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: const Color(0xFF18A85B), size: 15),
-      );
 }

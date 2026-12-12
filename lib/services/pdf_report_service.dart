@@ -1,17 +1,19 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import '../models/attendance_model.dart';
 import '../models/user_model.dart';
+import 'pdf_document.dart';
+import 'pdf_export_service.dart';
 
 class PdfReportService {
   /// Genera y abre el visor de impresión / descarga de reporte PDF institucional del IIAP
-  static Future<void> generateAndPreviewReport({
+  static Future<String?> exportReport({
     required List<AttendanceModel> records,
     required UserModel currentUser,
     String? dateFilter,
+    String reportScope = 'Todos los registros',
   }) async {
-    final pdf = pw.Document();
+    final pdf = await createPdfDocument();
 
     final now = DateTime.now();
     final nowFormatted = '${_formatDate(now)} - ${_formatTime(now)}';
@@ -66,7 +68,7 @@ class PdfReportService {
                     ),
                     pw.SizedBox(height: 4),
                     pw.Text(
-                      'REPORTE OFICIAL CONSOLIDADO DE ASISTENCIAS',
+                      'REPORTE DE ASISTENCIAS - $reportScope',
                       style: pw.TextStyle(
                         color: primaryGreen,
                         fontSize: 15,
@@ -242,11 +244,13 @@ class PdfReportService {
       ),
     );
 
-    // Abrir la previsualización nativa con opciones de impresión y compartir PDF
     final fileDate = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'Reporte_Asistencias_IIAP_$fileDate.pdf',
+    final safeScope = reportScope
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
+    return PdfExportService.export(
+      pdf,
+      'Reporte_Asistencias_IIAP_${safeScope}_$fileDate.pdf',
     );
   }
 

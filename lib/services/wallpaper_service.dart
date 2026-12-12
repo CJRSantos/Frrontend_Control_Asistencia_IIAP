@@ -423,12 +423,7 @@ class WallpaperService {
     ThemeService.setAccentColor(AppAccentColor.verdeSelva);
   }
 
-  /// Construye un contenedor con el fondo activo protegido por overlay oscuro
-  /// para garantizar que ningún texto, tarjeta o botón pierda legibilidad,
-  /// asegurando que la barra de estado superior (batería, hora, red) nunca se oculte.
-  /// 
-  /// Utiliza RepaintBoundary y ValueListenableBuilder aislado para lograr
-  /// 60/120 FPS sin ninguna traba ni congelamiento al navegar hacia atrás o cambiar de pantalla.
+  /// Aplica al fondo un velo que mantiene el contraste con el tema activo.
   static Widget buildBackgroundContainer({
     required BuildContext context,
     required Widget child,
@@ -438,19 +433,13 @@ class WallpaperService {
       builder: (context, wallpaper, _) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
 
-        // Asegurar que la barra superior (Status Bar) del teléfono siempre se muestre con máxima nitidez
         final overlayStyle = SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness: isDark || wallpaper.hasWallpaper
-              ? Brightness.light // Iconos blancos brillantes
-              : Brightness.dark, // Iconos oscuros sobre fondo claro
-          statusBarBrightness: isDark || wallpaper.hasWallpaper
-              ? Brightness.dark
-              : Brightness.light,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
           systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarIconBrightness: isDark || wallpaper.hasWallpaper
-              ? Brightness.light
-              : Brightness.dark,
+          systemNavigationBarIconBrightness:
+              isDark ? Brightness.light : Brightness.dark,
         );
 
         final defaultBgColor = isDark
@@ -505,9 +494,9 @@ class WallpaperService {
                       // Capa 2: Velo Protector de Legibilidad (Overlay con tinte ambiental)
                       Positioned.fill(
                         child: ColoredBox(
-                          color: Colors.black.withValues(
-                            alpha: isDark ? 0.72 : 0.55,
-                          ),
+                          color: isDark
+                              ? Colors.black.withValues(alpha: 0.72)
+                              : Colors.white.withValues(alpha: 0.80),
                         ),
                       ),
                     ],

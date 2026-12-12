@@ -1,0 +1,6 @@
+# Plantilla de firma oficial de producción IIAP (copiar a android/key.properties sin subir a Git)
+# Solicita el archivo iiap-release-keystore.jks y las contraseñas por un canal seguro interno del IIAP.
+storePassword=REEMPLAZAR_CON_CONTRASENA_DEL_KEYSTORE
+keyPassword=REEMPLAZAR_CON_CONTRASENA_DE_LA_LLAVE
+keyAlias=iiap-attendance-release
+storeFile=iiap-release-keystore.jks
