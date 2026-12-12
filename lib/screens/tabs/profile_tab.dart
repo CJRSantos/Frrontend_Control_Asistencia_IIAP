@@ -181,11 +181,14 @@ class _ProfileTabState extends State<ProfileTab> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(Icons.check_circle_rounded,
                     color: Colors.white, size: 20),
                 const SizedBox(width: 10),
-                Text('$fieldName actualizado exitosamente'),
+                Expanded(
+                  child: Text('$fieldName actualizado exitosamente'),
+                ),
               ],
             ),
             backgroundColor: const Color(0xFF10B981),

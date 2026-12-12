@@ -16,6 +16,8 @@ class QuickActionsService {
   static final QuickActions _quickActions = const QuickActions();
   static String? _pendingAction;
   static bool _isInitialized = false;
+  static Future<void> _shortcutUpdates = Future<void>.value();
+  static ({bool canManage, bool isAdmin})? _appliedShortcuts;
 
   /// Inicializa los atajos y escucha cambios de sesión para adaptar los atajos al rol
   static Future<void> init() async {
@@ -45,7 +47,13 @@ class QuickActionsService {
   }
 
   /// Configura dinámicamente los atajos según el rol del usuario conectado
-  static Future<void> updateShortcutsForUser(UserModel? user) async {
+  static Future<void> updateShortcutsForUser(UserModel? user) {
+    return _shortcutUpdates = _shortcutUpdates.then(
+      (_) => _applyShortcuts(user),
+    );
+  }
+
+  static Future<void> _applyShortcuts(UserModel? user) async {
     if (kIsWeb || (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS)) {
       return;
     }
@@ -54,6 +62,11 @@ class QuickActionsService {
       final List<ShortcutItem> items = [];
 
       final bool canManage = user != null && user.canManageAttendanceQr;
+      final configuration = (
+        canManage: canManage,
+        isAdmin: canManage && user.isAdmin,
+      );
+      if (_appliedShortcuts == configuration) return;
 
       if (canManage) {
         // ROLES: SUPERVISOR, ADMIN, SUPERADMIN, ADMIN_EVENTO, GESTOR_EVENTO
@@ -96,6 +109,7 @@ class QuickActionsService {
       }
 
       await _quickActions.setShortcutItems(items);
+      _appliedShortcuts = configuration;
       debugPrint('[QuickActions] Atajos actualizados para rol: ${user?.role.displayName ?? "Sin sesión"} (${items.length} atajos)');
     } catch (e) {
       debugPrint('[QuickActions] Error al actualizar atajos: $e');

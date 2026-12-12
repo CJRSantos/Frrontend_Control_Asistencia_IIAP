@@ -1489,7 +1489,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                           fontSize: 12.5,
                                           color: isDark
                                               ? const Color(0xFF94A3B8)
-                                              : const Color(0xFF64748B),
+                                              : const Color(0xFF475569),
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,

@@ -167,10 +167,11 @@ class _AttendanceTabState extends State<AttendanceTab> {
     );
 
     try {
-      await PdfReportService.generateAndPreviewReport(
+      final savedName = await PdfReportService.exportReport(
         records: _allRecords,
         currentUser: user,
       );
+      _showSavedReport(savedName);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -242,11 +243,12 @@ class _AttendanceTabState extends State<AttendanceTab> {
     };
     setState(() => _isGeneratingPdf = true);
     try {
-      await PdfReportService.generateAndPreviewReport(
+      final savedName = await PdfReportService.exportReport(
         records: records,
         currentUser: user,
         reportScope: scopeLabel,
       );
+      _showSavedReport(savedName);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -256,6 +258,13 @@ class _AttendanceTabState extends State<AttendanceTab> {
     } finally {
       if (mounted) setState(() => _isGeneratingPdf = false);
     }
+  }
+
+  void _showSavedReport(String? fileName) {
+    if (!mounted || fileName == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text('PDF guardado: $fileName')));
   }
 
   Future<void> _showManualAttendanceDialog() async {

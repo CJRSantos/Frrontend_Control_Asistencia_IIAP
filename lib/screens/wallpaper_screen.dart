@@ -38,10 +38,11 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
               SizedBox(width: 10),
-              Text('Fondo personalizado aplicado con éxito.'),
+              Expanded(child: Text('Fondo personalizado aplicado con éxito.')),
             ],
           ),
           backgroundColor: ThemeService.primaryColor(context),
@@ -339,10 +340,13 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: const Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
                                         SizedBox(width: 10),
-                                        Text('Restablecido correctamente.'),
+                                        Expanded(
+                                          child: Text('Restablecido correctamente.'),
+                                        ),
                                       ],
                                     ),
                                     backgroundColor: primary,

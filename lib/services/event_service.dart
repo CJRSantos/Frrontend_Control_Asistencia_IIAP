@@ -25,29 +25,25 @@ class EventService {
       ValueNotifier<EventModel?>(null);
 
   static Timer? _liveSyncTimer;
-  static bool _isSyncing = false;
+  static Future<List<EventModel>>? _eventsRefresh;
+  static DateTime? _nextLiveRetry;
   static final Set<String> _deletedEventIds = <String>{};
 
   /// Inicia la sincronización continua en tiempo real (cada 10 segundos)
   static void startLiveSync({Duration interval = const Duration(seconds: 10)}) {
     _liveSyncTimer?.cancel();
-    _liveSyncTimer = Timer.periodic(interval, (_) async {
-      if (_isSyncing) return;
-      _isSyncing = true;
-      try {
-        if (ConnectivityService.isOnline) {
-          await getEvents();
-        }
-      } catch (_) {
-      } finally {
-        _isSyncing = false;
+    void refresh() {
+      final retryAt = _nextLiveRetry;
+      if (ConnectivityService.isOnline &&
+          (retryAt == null || !DateTime.now().isBefore(retryAt))) {
+        unawaited(getEvents().then<void>((_) {}, onError: (Object error) {
+          debugPrint('EventService: error al cargar la caché local: $error');
+        }));
       }
-    });
-
-    // Sincronización inmediata al arrancar
-    if (ConnectivityService.isOnline) {
-      getEvents();
     }
+
+    _liveSyncTimer = Timer.periodic(interval, (_) => refresh());
+    refresh();
   }
 
   /// Detiene la sincronización en tiempo real al suspender la app
@@ -62,7 +58,16 @@ class EventService {
   }
 
   /// Inicializa los eventos desde el almacenamiento local (offline-first) y sincroniza en segundo plano
-  static Future<List<EventModel>> getEvents({bool forceRefresh = false}) async {
+  static Future<List<EventModel>> getEvents({bool forceRefresh = false}) {
+    if (forceRefresh) return _fetchEvents(forceRefresh: true);
+    return _eventsRefresh ??= _fetchEvents().whenComplete(() {
+      _eventsRefresh = null;
+    });
+  }
+
+  static Future<List<EventModel>> _fetchEvents({
+    bool forceRefresh = false,
+  }) async {
     // 1. Carga inmediata desde la caché local si aún no hay eventos en memoria
     if (eventsNotifier.value.isEmpty || forceRefresh) {
       final localList = await _loadFromLocalCache();
@@ -77,6 +82,7 @@ class EventService {
     // 2. Consulta y sincronización en segundo plano con el backend
     try {
       final response = await ApiClient.get(ApiConfig.eventsAll);
+      _nextLiveRetry = null;
       List<dynamic>? rawList;
       if (response is List) {
         rawList = response;
@@ -174,9 +180,13 @@ class EventService {
 
         return merged;
       }
+    } on TimeoutException {
+      _nextLiveRetry = DateTime.now().add(const Duration(minutes: 1));
+      debugPrint(
+          'EventService: /api/events superó el tiempo de espera. Usando caché local.');
     } catch (e) {
       debugPrint(
-          'EventService: backend no disponible o sin endpoint (/api/events). Usando caché local: $e');
+          'EventService: error al sincronizar /api/events. Usando caché local: $e');
     }
 
     return eventsNotifier.value;

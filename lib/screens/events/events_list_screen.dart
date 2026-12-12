@@ -442,7 +442,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                                         fontWeight: FontWeight.w500,
                                         color: isDark
                                             ? const Color(0xFF94A3B8)
-                                            : const Color(0xFF64748B),
+                                            : const Color(0xFF475569),
                                       ),
                                     ),
                                   ],
@@ -464,8 +464,8 @@ class _EventsListScreenState extends State<EventsListScreen>
                                     hintStyle: TextStyle(
                                       fontSize: 12.5,
                                       color: isDark
-                                          ? const Color(0xFF64748B)
-                                          : const Color(0xFF94A3B8),
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF475569),
                                     ),
                                     prefixIcon: Icon(
                                       Icons.search_rounded,
