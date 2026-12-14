@@ -111,9 +111,6 @@ void main() {
     expect(find.text('Portada del evento'), findsOneWidget);
     expect(find.text('Información general'), findsOneWidget);
     expect(find.text('Fecha y ubicación'), findsOneWidget);
-    expect(find.text('Turnos'), findsOneWidget);
-    expect(find.text('Generar QR al publicar'), findsOneWidget);
-    expect(find.text('Publicar evento'), findsOneWidget);
 
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Ej. Workshop de Liderazgo Ágil'),
@@ -137,9 +134,41 @@ void main() {
     await tester.ensureVisible(locationField);
     await tester.enterText(locationField, 'Sala Innovación - Piso 3 y Zoom');
 
+    await tester.scrollUntilVisible(
+      find.text('Turnos'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Turnos'), findsOneWidget);
+    expect(
+      find.text('Selecciona los turnos habilitados para asistir'),
+      findsOneWidget,
+    );
+    expect(find.text('Agregar'), findsNothing);
+    expect(find.text('09:00 - 13:00'), findsNothing);
+    expect(find.text('14:00 - 18:00'), findsNothing);
+    expect(find.text('19:00 - 22:00'), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsNWidgets(3));
+
     await tester.ensureVisible(find.text('Turno Tarde'));
     await tester.tap(find.text('Turno Tarde'));
     await tester.pump();
+
+    final editMorningBtn = find.byTooltip('Editar horario de Turno Mañana');
+    await tester.ensureVisible(editMorningBtn);
+    await tester.tap(editMorningBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Hora de inicio · Turno Mañana'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Publicar evento'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Generar QR al publicar'), findsOneWidget);
+    expect(find.text('Publicar evento'), findsOneWidget);
 
     final submitBtn = find.text('Publicar evento');
     await tester.ensureVisible(submitBtn);
