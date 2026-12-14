@@ -63,3 +63,6 @@ windows_build_release/
 android/key.properties
 *.jks
 *.keystore
+
+# Temporary Flutter / Kotlin compiler artifacts
+.build_tmp/
