@@ -178,6 +178,7 @@ class _EventsListScreenState extends State<EventsListScreen>
   /// Detecta la modalidad del evento (Presencial, Virtual o Híbrido) a partir
   /// de la ubicación o descripción del evento registrado.
   String _detectModality(EventModel event) {
+    if (event.modality case final modality?) return modality.label;
     final haystack =
         '${event.location} ${event.description} ${event.title}'.toLowerCase();
     final hasVirtual = haystack.contains('meet') ||
@@ -283,19 +284,14 @@ class _EventsListScreenState extends State<EventsListScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  height: 20,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: isDark ? Colors.white : darkSlate,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 20),
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                      color: isDark ? Colors.white : darkSlate,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -411,7 +407,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                         // 1. HEADER SUPERIOR DE USUARIO (Igual que Perfil e Historial)
                         _buildTopUserHeader(context, currentUser, primaryColor),
 
-                        // 2. TÍTULO "Eventos" + CONTADOR + BUSCADOR + FILTROS
+                        // Contador, buscador y filtros.
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
                           child: Responsive.constrained(
@@ -421,20 +417,8 @@ class _EventsListScreenState extends State<EventsListScreen>
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Eventos',
-                                        style: TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.3,
-                                          color:
-                                              isDark ? Colors.white : darkSlate,
-                                        ),
-                                      ),
-                                    ),
                                     Text(
                                       '${currentEvents.length} ${currentEvents.length == 1 ? 'evento' : 'eventos'}',
                                       style: TextStyle(

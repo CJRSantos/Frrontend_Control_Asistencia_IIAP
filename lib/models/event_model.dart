@@ -57,6 +57,24 @@ enum EventType {
   }
 }
 
+enum EventModality {
+  presencial('Presencial'),
+  virtual('Virtual'),
+  hibrido('Híbrido');
+
+  const EventModality(this.label);
+  final String label;
+
+  static EventModality? fromString(String? value) {
+    return switch (value?.trim().toLowerCase()) {
+      'presencial' || 'in_person' || 'in-person' => presencial,
+      'virtual' || 'online' => virtual,
+      'híbrido' || 'hibrido' || 'hybrid' => hibrido,
+      _ => null,
+    };
+  }
+}
+
 enum EventStatus {
   UPCOMING,
   ACTIVE,
@@ -315,6 +333,7 @@ class EventModel {
   final DateTime startDate;
   final DateTime endDate;
   final EventType type;
+  final EventModality? modality;
   final bool requiresAttendance;
   final String? qrCode;
   final String createdById;
@@ -340,6 +359,7 @@ class EventModel {
     required this.startDate,
     required this.endDate,
     required this.type,
+    this.modality,
     this.requiresAttendance = true,
     this.qrCode,
     required this.createdById,
@@ -363,6 +383,28 @@ class EventModel {
       externalSource == 'EVENTOS' ||
       (qrCode != null && qrCode!.startsWith('EVENTOS-'));
 
+  EventModality? get displayModality {
+    if (modality != null) return modality;
+    final venue = location.toLowerCase();
+    final details = '$title $description $venue'.toLowerCase();
+    if (RegExp(r'\bh[ií]brid[oa]\b').hasMatch(details)) {
+      return EventModality.hibrido;
+    }
+    final remote = RegExp(
+      r'\b(virtual|online|zoom|streaming|google meet|microsoft teams|en l[ií]nea)\b|meet\.google\.com|teams\.microsoft\.com',
+    );
+    final physical = RegExp(r'\b(presencial|auditorio|sede|hotel|campus)\b');
+    final hasRemote = remote.hasMatch(details);
+    final hasPhysical = RegExp(r'\bpresencial\b').hasMatch(details) ||
+        (venue != 'iiap - sede central' && physical.hasMatch(venue));
+    if (hasRemote && hasPhysical) return EventModality.hibrido;
+    if (hasRemote) return EventModality.virtual;
+    if (hasPhysical || (venue.isNotEmpty && venue != 'iiap - sede central')) {
+      return EventModality.presencial;
+    }
+    return null;
+  }
+
   /// Nombre legible del tipo de evento (prioriza tipo personalizado si existe)
   String get displayTypeName {
     if (customType != null && customType!.trim().isNotEmpty) {
@@ -377,7 +419,9 @@ class EventModel {
     if (r == 'SUPERADMIN' ||
         r == 'ADMIN' ||
         r == 'SUPERVISOR' ||
-        r == 'ADMIN_EVENTO') return true;
+        r == 'ADMIN_EVENTO') {
+      return true;
+    }
     if (createdById == userId) return true;
     return managerIds.contains(userId);
   }
@@ -470,12 +514,17 @@ class EventModel {
           .toList();
     }
 
-    // Reconciliación con turnos programados (shifts):
-    // Si el evento tiene turnos activos (ej. Turno Noche 18:30 - 20:00), estos definen los horarios
-    // reales y oficiales previstos por el organizador. Si la serialización del backend generó un desfase
-    // horario (ej. desfase por conversión UTC en Perú sin zona horaria desalineada),
-    // sincronizamos la hora de inicio y fin con los turnos para total coherencia.
-    if (parsedShifts.isNotEmpty) {
+    final hasExplicitRange =
+        (json['start_date'] ?? json['startDate']) != null &&
+        (json['end_date'] ?? json['endDate']) != null &&
+        end.isAfter(start) &&
+        !(start.hour == 0 &&
+            start.minute == 0 &&
+            end.hour == 0 &&
+            end.minute == 0);
+
+    // Solo inferir rango desde shifts si no vino un rango horario explícito válido.
+    if (!hasExplicitRange && parsedShifts.isNotEmpty) {
       final enabledShifts = parsedShifts.where((s) => s.enabled).toList();
       final active = enabledShifts.isNotEmpty ? enabledShifts : parsedShifts;
       if (active.isNotEmpty) {
@@ -524,6 +573,9 @@ class EventModel {
       startDate: start,
       endDate: end,
       type: EventType.fromString(json['type']?.toString()),
+      modality: EventModality.fromString(
+        (json['modality'] ?? json['modalidad'])?.toString(),
+      ),
       requiresAttendance: _parseBool(json['requires_attendance']) ||
           _parseBool(json['requiresAttendance']),
       qrCode: json['qr_code']?.toString() ?? json['qrCode']?.toString(),
@@ -578,6 +630,7 @@ class EventModel {
       'start_date': startDate.toIso8601String(),
       'end_date': endDate.toIso8601String(),
       'type': type.name,
+      if (modality != null) 'modality': modality!.name,
       'requires_attendance': requiresAttendance,
       'qr_code': qrCode,
       'created_by_id': createdById,
@@ -606,6 +659,7 @@ class EventModel {
     DateTime? startDate,
     DateTime? endDate,
     EventType? type,
+    EventModality? modality,
     bool? requiresAttendance,
     String? qrCode,
     String? createdById,
@@ -633,6 +687,7 @@ class EventModel {
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
       type: type ?? this.type,
+      modality: modality ?? this.modality,
       requiresAttendance: requiresAttendance ?? this.requiresAttendance,
       qrCode: qrCode ?? this.qrCode,
       createdById: createdById ?? this.createdById,
@@ -663,6 +718,7 @@ class EventModel {
         other.startDate == startDate &&
         other.endDate == endDate &&
         other.type == type &&
+        other.modality == modality &&
         other.requiresAttendance == requiresAttendance &&
         other.qrCode == qrCode &&
         other.createdById == createdById &&
@@ -690,6 +746,7 @@ class EventModel {
         startDate,
         endDate,
         type,
+        modality,
         requiresAttendance,
         qrCode,
         createdById,

@@ -17,7 +17,7 @@ class QuickActionsService {
   static String? _pendingAction;
   static bool _isInitialized = false;
   static Future<void> _shortcutUpdates = Future<void>.value();
-  static ({bool canManage, bool isAdmin})? _appliedShortcuts;
+  static ({bool canManage, bool isAdmin, bool isEventAdmin})? _appliedShortcuts;
 
   /// Inicializa los atajos y escucha cambios de sesión para adaptar los atajos al rol
   static Future<void> init() async {
@@ -65,6 +65,7 @@ class QuickActionsService {
       final configuration = (
         canManage: canManage,
         isAdmin: canManage && user.isAdmin,
+        isEventAdmin: user?.role == UserRole.ADMIN_EVENTO,
       );
       if (_appliedShortcuts == configuration) return;
 
@@ -83,7 +84,11 @@ class QuickActionsService {
           ),
           ShortcutItem(
             type: actionSupervision,
-            localizedTitle: (user.isAdmin) ? 'Supervisión de Personal' : 'Horarios y Cuadrilla',
+            localizedTitle: configuration.isEventAdmin
+                ? 'Gestores de eventos'
+                : user.isAdmin
+                    ? 'Supervisión de Personal'
+                    : 'Horarios y Cuadrilla',
             icon: 'ic_shortcut_supervision',
           ),
           const ShortcutItem(
@@ -157,7 +162,9 @@ class QuickActionsService {
       }
     } else if (shortcutType == actionSupervision) {
       navState.popUntil((route) => route.isFirst);
-      if (user != null && user.canManageAttendanceQr) {
+      if (user?.role == UserRole.ADMIN_EVENTO) {
+        HomeScreen.currentTabNotifier.value = 3;
+      } else if (user != null && user.canManageAttendanceQr) {
         // Pestaña Personal / Horarios (índice 2)
         HomeScreen.currentTabNotifier.value = 2;
       } else {

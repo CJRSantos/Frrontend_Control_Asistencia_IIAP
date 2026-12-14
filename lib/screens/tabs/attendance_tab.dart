@@ -11,6 +11,8 @@ import '../../services/attendance_service.dart';
 import '../../services/pdf_report_service.dart';
 import '../../services/connectivity_service.dart';
 import '../../widgets/app_cached_avatar.dart';
+import '../../widgets/photo_viewer_dialog.dart';
+import '../../widgets/dashboard_user_header.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
 import '../../widgets/modern_time_picker_dialog.dart';
@@ -1797,15 +1799,23 @@ class _AttendanceTabState extends State<AttendanceTab> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              Row(children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: Icon(Icons.arrow_back_rounded, color: ink),
-                  style: IconButton.styleFrom(backgroundColor: _innerBoxBg(context), fixedSize: const Size(40, 40)),
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 14),
+                child: DashboardUserHeader(
+                  user: user,
+                  onAvatarTap: user.photoUrl?.isNotEmpty == true
+                      ? () => PhotoViewerDialog.show(
+                            context,
+                            photoUrl: user.photoUrl!,
+                            userName: user.fullName,
+                            subtitle: user.role.displayName,
+                          )
+                      : null,
                 ),
-                const SizedBox(width: 8),
-                Expanded(child: Text('Historial de\nasistencias', style: TextStyle(color: ink, fontSize: 18, height: 1.1, fontWeight: FontWeight.w700))),
-                IconButton(
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
                   tooltip: 'Generar PDF de asistencias',
                   onPressed: _isGeneratingPdf ? null : () => _exportSupervisorPdfReport(user),
                   icon: _isGeneratingPdf
@@ -1813,7 +1823,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                       : const Icon(Icons.picture_as_pdf_rounded),
                   color: teal,
                 ),
-              ]),
+              ),
               const SizedBox(height: 22),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -2059,19 +2069,14 @@ class _AttendanceTabState extends State<AttendanceTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  height: 20,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: isDark ? Colors.white : darkSlate,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 20),
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                      color: isDark ? Colors.white : darkSlate,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -2339,7 +2344,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
         return ValueListenableBuilder<UserModel?>(
           valueListenable: StorageService.currentUserNotifier,
           builder: (context, user, _) {
-            final isAdmin = user != null && user.isAdmin;
             final isSupervisor = user != null && user.isSupervisor;
             final canManageAttendance = user?.canManageAttendanceQr == true;
             final canEditAttendance = user?.canEditAttendance == true;
@@ -2371,7 +2375,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
                   _isLoadingAll,
                   _loadAllRecords,
                   user: user,
-                  titleText: isAdmin ? 'Control General' : 'Historial',
                   showUserName: true,
                   canEdit: canEditAttendance,
                   showAdminActions: true,
@@ -2394,7 +2397,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 _isLoadingMy,
                 _loadMyRecords,
                 user: user,
-                titleText: 'Historial',
                 showUserName: false,
               ),
             );
@@ -2409,7 +2411,6 @@ class _AttendanceTabState extends State<AttendanceTab> {
     bool isLoading,
     Future<void> Function() onRefresh, {
     required UserModel? user,
-    required String titleText,
     required bool showUserName,
     bool canEdit = false,
     bool showAdminActions = false,
@@ -2493,22 +2494,12 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 // 1. HEADER SUPERIOR DE USUARIO (Igual que Perfil y Mockup)
                 _buildTopUserHeader(context, user, primaryColor),
 
-                // 2. TÍTULO "Historial" + SELECTOR DE MES + ACCIONES ADMIN
+                // Selector de mes y acciones de asistencia.
                 Padding(
                   padding: const EdgeInsets.only(top: 16, bottom: 14),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Expanded(
-                        child: Text(
-                          titleText,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                            color: isDark ? Colors.white : darkSlate,
-                          ),
-                        ),
-                      ),
                       if (showAdminActions) ...[
                         IconButton(
                           visualDensity: VisualDensity.compact,

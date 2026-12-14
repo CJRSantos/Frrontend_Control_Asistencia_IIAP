@@ -298,13 +298,13 @@ class _QrScannerScreenState extends State<QrScannerScreen>
 
           if (uri != null) {
             if (uri.queryParameters.containsKey('title')) {
-              titleParam = Uri.decodeComponent(uri.queryParameters['title']!);
+              titleParam = uri.queryParameters['title'];
             }
             if (uri.queryParameters.containsKey('loc')) {
-              locParam = Uri.decodeComponent(uri.queryParameters['loc']!);
+              locParam = uri.queryParameters['loc'];
             }
             if (uri.queryParameters.containsKey('uo')) {
-              uoParam = Uri.decodeComponent(uri.queryParameters['uo']!);
+              uoParam = uri.queryParameters['uo'];
             }
             if (uri.queryParameters.containsKey('type')) {
               typeParam = uri.queryParameters['type'];

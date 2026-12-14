@@ -8,6 +8,8 @@ import '../services/auth_service.dart';
 import 'tabs/dashboard_tab.dart';
 import 'tabs/attendance_tab.dart';
 import 'tabs/supervisors_tab.dart';
+import 'tabs/event_admin_events_tab.dart';
+import 'tabs/event_managers_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'events/events_list_screen.dart';
 import '../services/theme_service.dart';
@@ -233,6 +235,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (context, user, _) {
         final currentUser = user ?? StorageService.currentUser;
         final isAdmin = currentUser?.isAdmin == true;
+        final isEventAdmin = currentUser?.role == UserRole.ADMIN_EVENTO;
         final canManageStaff = currentUser?.canManageAttendanceQr == true;
 
         final List<Widget> pages;
@@ -242,19 +245,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           pages = [
             DashboardTab(
               key: const ValueKey('tab_dashboard'),
-              onNavigateToHistory: () => _selectTab(2),
               onNavigateToProfile: () => _selectTab(4),
-              onNavigateToEvents: () => _selectTab(1),
-              onNavigateToStaff: () => _selectTab(3),
             ),
             _activatedTabs.contains(1)
-                ? const EventsListScreen(key: ValueKey('tab_events'))
+                ? isEventAdmin
+                    ? const EventAdminEventsTab(
+                        key: ValueKey('tab_event_admin_events'),
+                      )
+                    : const EventsListScreen(key: ValueKey('tab_events'))
                 : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
             _activatedTabs.contains(2)
                 ? const AttendanceTab(key: ValueKey('tab_attendance'))
                 : const SizedBox.shrink(key: ValueKey('tab_attendance_placeholder')),
             _activatedTabs.contains(3)
-                ? const SupervisorsTab(key: ValueKey('tab_supervisors'))
+                ? isEventAdmin
+                    ? EventManagersTab(
+                        key: const ValueKey('tab_event_managers'),
+                        onBack: () => _selectTab(0),
+                      )
+                    : const SupervisorsTab(key: ValueKey('tab_supervisors'))
                 : const SizedBox.shrink(key: ValueKey('tab_supervisors_placeholder')),
             _activatedTabs.contains(4)
                 ? const ProfileTab(key: ValueKey('tab_profile'))
@@ -280,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             NavigationDestination(
               icon: const Icon(Icons.groups_outlined),
               selectedIcon: const Icon(Icons.groups_rounded),
-              label: 'Personal',
+              label: isEventAdmin ? 'Gestores' : 'Personal',
             ),
             const NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
@@ -293,11 +302,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           pages = [
             DashboardTab(
               key: const ValueKey('tab_dashboard'),
-              onNavigateToHistory: () => _selectTab(2),
               onNavigateToProfile: () => _selectTab(3),
             ),
             _activatedTabs.contains(1)
-                ? const EventsListScreen(key: ValueKey('tab_events'))
+                ? isEventAdmin
+                    ? const EventAdminEventsTab(
+                        key: ValueKey('tab_event_admin_events'),
+                      )
+                    : const EventsListScreen(key: ValueKey('tab_events'))
                 : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
             _activatedTabs.contains(2)
                 ? const AttendanceTab(key: ValueKey('tab_attendance'))

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -7,6 +6,7 @@ import '../../config/api_config.dart';
 import '../../models/event_model.dart';
 import '../../services/api_client.dart';
 import '../../services/event_service.dart';
+import '../../services/event_qr_code.dart';
 import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
 import '../../utils/responsive.dart';
@@ -57,19 +57,7 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
     _selectedMode = widget.initialMode;
     _attendeesCount = widget.event.attendeesCount;
 
-    final shifts = widget.event.shifts.where((s) => s.enabled).toList();
-    if (shifts.isNotEmpty) {
-      final hour = DateTime.now().hour;
-      if (hour < 13 && shifts.any((s) => s.name == 'manana')) {
-        _selectedShift = 'manana';
-      } else if (hour < 18 && shifts.any((s) => s.name == 'tarde')) {
-        _selectedShift = 'tarde';
-      } else if (shifts.any((s) => s.name == 'noche')) {
-        _selectedShift = 'noche';
-      } else {
-        _selectedShift = shifts.first.name;
-      }
-    }
+    _selectedShift = EventQrCode.defaultShiftFor(widget.event, DateTime.now());
 
     _currentQrData = _generateDynamicQr();
     if (!_isAccessDenied) _startTimers();
@@ -85,28 +73,18 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
 
   /// Genera el contenido dinámico del QR según el modo seleccionado
   String _generateDynamicQr() {
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final nonce = Random().nextInt(999999).toString().padLeft(6, '0');
+    final code = EventQrCode();
+    if (_selectedMode == EventQrMode.registered) {
+      return code.payloadFor(widget.event, shift: _selectedShift);
+    }
+    final timestamp = code.issuedAt.millisecondsSinceEpoch;
     final shiftParam = _selectedShift != null ? '&shift=$_selectedShift' : '';
 
     final titleParam = '&title=${Uri.encodeComponent(widget.event.title)}';
     final locParam = '&loc=${Uri.encodeComponent(widget.event.location)}';
-    final uoParam = widget.event.organizationalUnit != null && widget.event.organizationalUnit!.isNotEmpty
-        ? '&uo=${Uri.encodeComponent(widget.event.organizationalUnit!)}'
-        : '';
-    final typeParam = '&type=${widget.event.type.name}';
-    final startParam = '&start=${widget.event.startDate.millisecondsSinceEpoch}';
-    final endParam = '&end=${widget.event.endDate.millisecondsSinceEpoch}';
-
-    if (_selectedMode == EventQrMode.registered) {
-      // Formato para usuarios de la App IIAP con cuenta activa (Autocontenido para funcionar 100% Offline)
-      return 'IIAP-EVT-${widget.event.id}?t=$timestamp&nonce=$nonce$shiftParam$titleParam$locParam$uoParam$typeParam$startParam$endParam';
-    } else {
-      // URL web pública para abrir el formulario en el navegador del celular
-      final baseUrl = ApiConfig.eventPublicRegistrationUrl(widget.event.id);
-      final separator = baseUrl.contains('?') ? '&' : '?';
-      return '$baseUrl${separator}t=$timestamp&nonce=$nonce$shiftParam$titleParam$locParam';
-    }
+    final baseUrl = ApiConfig.eventPublicRegistrationUrl(widget.event.id);
+    final separator = baseUrl.contains('?') ? '&' : '?';
+    return '$baseUrl${separator}t=$timestamp&nonce=${code.reference}$shiftParam$titleParam$locParam';
   }
 
   void _startTimers() {

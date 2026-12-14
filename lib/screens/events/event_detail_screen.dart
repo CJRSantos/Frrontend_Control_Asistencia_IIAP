@@ -11,12 +11,8 @@ import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
 import '../../utils/responsive.dart';
 import '../qr/qr_scanner_screen.dart';
-import '../qr/qr_display_screen.dart';
-import '../../services/users_service.dart';
-import '../../models/user_model.dart';
 import 'create_event_screen.dart';
 import 'event_certificate_modal.dart';
-import 'event_qr_display_screen.dart';
 import 'manual_attendee_modal.dart';
 import '../../widgets/app_cached_avatar.dart';
 import '../../widgets/app_toast.dart';
@@ -40,7 +36,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Timer? _liveRefreshTimer;
   bool _isLiveRefreshing = false;
   bool _eventEndUiRefreshed = false;
-  List _assignedManagers = [];
   Uint8List? _memoizedImageBytes;
   String? _lastDecodedUrl;
 
@@ -96,7 +91,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     _loadFavoriteStatus();
     EventService.eventsNotifier.addListener(_onEventsUpdated);
     _startLiveRefresh();
-    _loadManagers();
   }
 
   void _startLiveRefresh() {
@@ -117,14 +111,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           final titleChanged = fresh.title != _currentEvent.title;
           final imageChanged = fresh.imageUrl != _currentEvent.imageUrl;
           final statusChanged = fresh.status != _currentEvent.status;
-          final managersChanged =
-              fresh.managerIds.length != _currentEvent.managerIds.length;
 
           if (attendeesChanged ||
               titleChanged ||
               imageChanged ||
-              statusChanged ||
-              managersChanged) {
+              statusChanged) {
             final hadFewer =
                 fresh.attendees.length > _currentEvent.attendees.length;
             setState(() {
@@ -133,9 +124,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 _memoizedImageBytes = _getOrDecodeImageBytes(fresh.imageUrl);
               }
             });
-            if (managersChanged || _assignedManagers.isEmpty) {
-              _loadManagers();
-            }
             if (hadFewer) {
               HapticFeedback.lightImpact();
             }
@@ -164,277 +152,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       final hadFewer =
           updated.attendees.length > _currentEvent.attendees.length;
       setState(() => _currentEvent = updated);
-      _loadManagers();
       if (hadFewer) {
         HapticFeedback.lightImpact();
-      }
-    }
-  }
-
-  Future<void> _loadManagers() async {
-    try {
-      final managers = await EventService.getEventManagers(_currentEvent.id);
-      if (mounted) {
-        setState(() => _assignedManagers = managers);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _handleOpenAssignManagerModal() async {
-    List<UserModel> users = [];
-    try {
-      users = await UsersService.findAll();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error cargando colaboradores: $e'),
-          backgroundColor: const Color(0xFFDC2626),
-        ),
-      );
-      return;
-    }
-
-    if (!mounted) return;
-    String searchFilter = '';
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final filtered = users.where((u) {
-            final matchesSearch =
-                u.fullName.toLowerCase().contains(searchFilter.toLowerCase()) ||
-                    u.email.toLowerCase().contains(searchFilter.toLowerCase());
-            final notCreator = u.id != _currentEvent.createdById;
-            final notAlreadyManager = !_currentEvent.managerIds.contains(u.id);
-            return matchesSearch && notCreator && notAlreadyManager;
-          }).toList();
-
-          return Container(
-            padding: EdgeInsets.fromLTRB(
-                20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-            decoration: BoxDecoration(
-              color: ThemeService.cardBg(ctx),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF334155)
-                          : const Color(0xFFCBD5E1),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Row(
-                  children: [
-                    Icon(Icons.manage_accounts_rounded,
-                        color: Color(0xFF0D9488), size: 24),
-                    SizedBox(width: 10),
-                    Text(
-                      'Asignar Gestor de Evento',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'El usuario seleccionado obtendrá permisos completos para editar, proyectar asistencia y registrar participantes.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  onChanged: (val) =>
-                      setModalState(() => searchFilter = val.trim()),
-                  decoration: InputDecoration(
-                    hintText: 'Buscar colaborador por nombre o correo...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 280),
-                  child: filtered.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text(
-                              'No se encontraron colaboradores disponibles para asignar.',
-                              style: TextStyle(
-                                  fontSize: 13, color: Color(0xFF64748B)),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (ctx, i) {
-                            final u = filtered[i];
-                            return ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 2),
-                              leading: CircleAvatar(
-                                backgroundColor: const Color(0xFF0D9488)
-                                    .withValues(alpha: 0.15),
-                                child: Text(
-                                  u.fullName.isNotEmpty
-                                      ? u.fullName[0].toUpperCase()
-                                      : 'U',
-                                  style: const TextStyle(
-                                      color: Color(0xFF0D9488),
-                                      fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              title: Text(u.fullName,
-                                  style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold)),
-                              subtitle: Text(
-                                  '${u.email} • ${u.role.displayName}',
-                                  style: const TextStyle(fontSize: 11.5)),
-                              trailing: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0D9488),
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 6),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8)),
-                                ),
-                                onPressed: () async {
-                                  Navigator.of(ctx).pop();
-                                  try {
-                                    await EventService.addEventManager(
-                                        _currentEvent.id, u.id);
-                                    if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                            '¡${u.fullName} ahora es Gestor de este evento!'),
-                                        backgroundColor:
-                                            const Color(0xFF0D9488),
-                                      ),
-                                    );
-                                    _loadManagers();
-                                    await EventService.getEvents(
-                                        forceRefresh: true);
-                                  } catch (e) {
-                                    if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content:
-                                            Text('Error al asignar gestor: $e'),
-                                        backgroundColor:
-                                            const Color(0xFFDC2626),
-                                      ),
-                                    );
-                                  }
-                                },
-                                child: const Text('Asignar',
-                                    style: TextStyle(fontSize: 12)),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _handleDesignateManagerQr() {
-    final currentUser = StorageService.currentUser;
-    final canDesignate =
-        currentUser?.isSuperAdmin == true || currentUser?.isAdmin == true;
-    if (!canDesignate) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Acceso denegado. Se requiere uno de los siguientes roles: SUPERADMIN, ADMIN'),
-          backgroundColor: Color(0xFFDC2626),
-        ),
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      QrDisplayScreen.route(
-        mode: QrMode.roleAssignment,
-        targetRole: 'GESTOR_EVENTO',
-        targetEventId: _currentEvent.id,
-        customTitle: 'Designar Gestor del Evento',
-        customSubtitle:
-            'El usuario escaneará para asumir el control operativo de este evento',
-        isModalView: true,
-      ),
-    );
-  }
-
-  Future<void> _handleRemoveManager(String userId, String userName) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Revocar Gestor de Evento'),
-        content: Text(
-            '¿Deseas retirar a $userName como gestor de este evento?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Sí, Retirar',
-                style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      try {
-        await EventService.removeEventManager(_currentEvent.id, userId);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$userName ya no es gestor de este evento.')),
-        );
-        _loadManagers();
-        await EventService.getEvents(forceRefresh: true);
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al retirar gestor: $e'),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-        );
       }
     }
   }
@@ -868,128 +587,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
   }
 
-  Widget _buildManagersCard(BuildContext context, bool isDark) {
-    final currentUser = StorageService.currentUser;
-    final canDesignateQr =
-        currentUser?.isAdmin == true || currentUser?.isSuperAdmin == true;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF111827) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0D9488).withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.manage_accounts_rounded,
-                    color: Color(0xFF0D9488), size: 20),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Gestores del Evento (${_currentEvent.managerIds.length})',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_assignedManagers.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _assignedManagers.map((m) {
-                final name = m['full_name'] ?? m['name'] ?? 'Gestor';
-                final userId = m['id'] ?? '';
-                return Chip(
-                  avatar: CircleAvatar(
-                    backgroundColor: const Color(0xFF0D9488),
-                    child: Text(
-                      name.isNotEmpty ? name[0].toUpperCase() : 'G',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  label: Text(name,
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w600)),
-                  deleteIcon: const Icon(Icons.close_rounded, size: 16),
-                  onDeleted: () => _handleRemoveManager(userId, name),
-                  backgroundColor: isDark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF1F5F9),
-                  side: BorderSide(
-                      color: const Color(0xFF0D9488).withValues(alpha: 0.3)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20)),
-                );
-              }).toList(),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D4F4B),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: _handleOpenAssignManagerModal,
-                  icon: const Icon(Icons.person_add_rounded, size: 16),
-                  label: const Text('Asignar Gestor',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                ),
-              ),
-              if (canDesignateQr) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0D4F4B),
-                      side: const BorderSide(color: Color(0xFF0D4F4B)),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: _handleDesignateManagerQr,
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 16),
-                    label: const Text('Designar QR',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 12)),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildFilteredAttendeesList(bool isDark, bool canManage) {
     final q = _attendeeSearchQuery.trim().toLowerCase();
     final attendees = _currentEvent.attendees.where((a) {
@@ -1152,7 +749,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       final fresh = await EventService.getEventById(_currentEvent.id);
       if (fresh != null && mounted) {
         setState(() => _currentEvent = fresh);
-        await _loadManagers();
         return;
       }
       final events = await EventService.getEvents(forceRefresh: true);
@@ -1160,7 +756,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           orElse: () => _currentEvent);
       if (mounted) {
         setState(() => _currentEvent = found);
-        await _loadManagers();
       }
     } catch (_) {}
   }
@@ -1186,7 +781,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 isSuperAdmin ||
                 isAdmin ||
                 isAssignedManager);
-        final canProjectQr = canManage;
         final isAlreadyRegistered = currentUser != null &&
             _currentEvent.isUserModelRegistered(currentUser);
         final canScanAttendance = !isAlreadyRegistered;
@@ -1769,45 +1363,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                   ],
                                 ),
                               ),
-                            ],
-
-                            // CONTROLES DE GESTIÓN Y QR PARA ORGANIZADORES
-                            if (canProjectQr) ...[
-                              const SizedBox(height: 16),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 48,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF0D4F4B),
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(14)),
-                                  ),
-                                  onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => EventQrDisplayScreen(
-                                          event: _currentEvent,
-                                          initialMode: EventQrMode.registered,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.qr_code_2_rounded,
-                                      size: 20),
-                                  label: const Text(
-                                    'Proyectar Código QR del Evento',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13.5),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              _buildManagersCard(context, isDark),
                             ],
                           ],
                         ),

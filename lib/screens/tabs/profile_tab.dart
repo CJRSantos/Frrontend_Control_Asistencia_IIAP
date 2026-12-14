@@ -2632,20 +2632,14 @@ class _ProfileTabState extends State<ProfileTab> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                  SizedBox(
-                                    height: 20,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        user.fullName,
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          color:
-                                              isDark ? Colors.white : darkSlate,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(minHeight: 20),
+                                    child: Text(
+                                      user.fullName,
+                                      style: TextStyle(
+                                        color: isDark ? Colors.white : darkSlate,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
@@ -2697,16 +2691,9 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                         Padding(
                           padding: const EdgeInsets.only(top: 14, bottom: 12),
-                          child: Row(children: [
-                            Expanded(
-                                child: Text('Perfil',
-                                    style: TextStyle(
-                                        fontSize: 21,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? Colors.white
-                                            : darkSlate))),
-                            IconButton(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: IconButton(
                               tooltip: 'Notificaciones y ajustes',
                               onPressed: () => Navigator.of(context).push(
                                   MaterialPageRoute(
@@ -2719,7 +2706,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                       ThemeService.containerColor(context)
                                           .withValues(alpha: 0.5)),
                             ),
-                          ]),
+                          ),
                         ),
 
                         // ==========================================

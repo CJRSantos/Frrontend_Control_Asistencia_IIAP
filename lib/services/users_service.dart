@@ -25,13 +25,15 @@ class UsersService {
     return response as Map<String, dynamic>;
   }
 
-  // Asignar rol a un usuario (Solo ADMIN)
+  // El backend valida qué roles puede asignar el operador.
   static Future<UserModel> assignRole(String id, UserRole role) async {
     final response = await ApiClient.patch(
       ApiConfig.userRole(id),
       body: {'role': role == UserRole.USER ? 'EMPLOYEE' : role.name},
     );
-    return UserModel.fromJson(response as Map<String, dynamic>);
+    final result = response as Map<String, dynamic>;
+    final user = result['user'];
+    return UserModel.fromJson(user is Map<String, dynamic> ? user : result);
   }
 
   // Eliminar usuario de la institución (Solo ADMIN)

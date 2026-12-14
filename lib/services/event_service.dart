@@ -16,9 +16,12 @@ class EventService {
   static const String _pendingOfflineAttendeesKey =
       'pending_offline_event_attendees_v2';
   static const String _knownEventIdsKey = 'known_event_ids_v2';
+  static const String _modalityOverridesKey = 'event_modality_overrides_v1';
 
   static final ValueNotifier<List<EventModel>> eventsNotifier =
       ValueNotifier<List<EventModel>>([]);
+  static final ValueNotifier<bool?> eventsServerConfirmedNotifier =
+      ValueNotifier<bool?>(null);
 
   /// Notificador reactivo cuando se crea un nuevo evento institucional para avisar a la interfaz en primer plano
   static final ValueNotifier<EventModel?> newEventAlertNotifier =
@@ -97,6 +100,7 @@ class EventService {
       }
 
       if (rawList != null) {
+        final modalityOverrides = await _loadModalityOverrides();
         final list = rawList
             .whereType<Map<String, dynamic>>()
             .map((json) {
@@ -106,6 +110,12 @@ class EventService {
                         (e) => e?.id == ev.id,
                         orElse: () => null,
                       );
+              if (ev.modality == null) {
+                final override = modalityOverrides[ev.id] ?? existing?.modality;
+                if (override != null) {
+                  ev = ev.copyWith(modality: override);
+                }
+              }
               if ((ev.imageUrl == null || ev.imageUrl!.isEmpty) &&
                   existing?.imageUrl != null &&
                   existing!.imageUrl!.isNotEmpty) {
@@ -154,6 +164,7 @@ class EventService {
           eventsNotifier.value = merged;
           await _saveToLocalCache(merged);
         }
+        eventsServerConfirmedNotifier.value = true;
 
         // Detección y notificación automática de eventos creados por otros roles
         _checkAndNotifyNewEvents(merged);
@@ -189,6 +200,7 @@ class EventService {
           'EventService: error al sincronizar /api/events. Usando caché local: $e');
     }
 
+    eventsServerConfirmedNotifier.value = false;
     return eventsNotifier.value;
   }
 
@@ -251,6 +263,13 @@ class EventService {
               (e) => e?.id == eventId,
               orElse: () => null,
             );
+        if (serverEvent.modality == null) {
+          final overrides = await _loadModalityOverrides();
+          final override = overrides[eventId] ?? existing?.modality;
+          if (override != null) {
+            serverEvent = serverEvent.copyWith(modality: override);
+          }
+        }
         if ((serverEvent.imageUrl == null || serverEvent.imageUrl!.isEmpty) &&
             existing?.imageUrl != null &&
             existing!.imageUrl!.isNotEmpty) {
@@ -275,6 +294,7 @@ class EventService {
     required DateTime endDate,
     required EventType type,
     required bool requiresAttendance,
+    EventModality? modality,
     String? organizationalUnit,
     List<EventShift>? shifts,
     String? imageUrl,
@@ -307,6 +327,7 @@ class EventService {
       startDate: startDate,
       endDate: endDate,
       type: type,
+      modality: modality,
       requiresAttendance: requiresAttendance,
       qrCode: qrToken,
       createdById: currentUser.id,
@@ -333,6 +354,7 @@ class EventService {
         'start_date': startDate.toUtc().toIso8601String(),
         'end_date': endDate.toUtc().toIso8601String(),
         'type': type.name,
+        if (modality != null) 'modality': modality.name,
         'requires_attendance': requiresAttendance,
         'qr_code': qrToken,
         'created_by_name': effectiveCreatedByName,
@@ -343,15 +365,18 @@ class EventService {
           'shifts': shifts.map((s) => s.toJson()).toList(),
         if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
       };
-      final res = await ApiClient.post(
-        ApiConfig.eventsAll,
-        body: createPayload,
-      );
+      final res = await _postEventWithModalityFallback(createPayload);
       if (res is! Map<String, dynamic> || res['id'] == null) {
         throw ApiException('El servidor no devolvió el evento creado.', 502);
       }
 
       var serverEvent = EventModel.fromJson(res);
+      if (modality != null) {
+        await _saveModalityOverride(serverEvent.id, modality);
+      }
+      if (serverEvent.modality == null && modality != null) {
+        serverEvent = serverEvent.copyWith(modality: modality);
+      }
       if ((serverEvent.imageUrl == null || serverEvent.imageUrl!.isEmpty) &&
           imageUrl != null &&
           imageUrl.isNotEmpty) {
@@ -424,6 +449,7 @@ class EventService {
       'start_date': event.startDate.toUtc().toIso8601String(),
       'end_date': event.endDate.toUtc().toIso8601String(),
       'type': event.type.name,
+      if (event.modality != null) 'modality': event.modality!.name,
       'requires_attendance': event.requiresAttendance,
       'status': event.status.name,
       if (event.createdByName.trim().isNotEmpty)
@@ -440,15 +466,21 @@ class EventService {
           ? event.imageUrl
           : null,
     };
-    final res = await ApiClient.patch(
+    final res = await _patchEventWithModalityFallback(
       ApiConfig.eventById(event.id),
-      body: updatePayload,
+      updatePayload,
     );
     if (res is! Map<String, dynamic> || res['id'] == null) {
       throw ApiException('El servidor no devolvió el evento actualizado.', 502);
     }
 
     var updated = EventModel.fromJson(res);
+    if (event.modality != null) {
+      await _saveModalityOverride(updated.id, event.modality!);
+    }
+    if (updated.modality == null && event.modality != null) {
+      updated = updated.copyWith(modality: event.modality);
+    }
     if ((updated.imageUrl == null || updated.imageUrl!.isEmpty) &&
         event.imageUrl != null &&
         event.imageUrl!.isNotEmpty) {
@@ -1276,5 +1308,68 @@ class EventService {
       debugPrint('Error cargando eventos desde caché: $e');
     }
     return [];
+  }
+
+  static bool _isModalityRejected(ApiException e) =>
+      e.statusCode == 400 && e.message.toLowerCase().contains('modality');
+
+  static Future<dynamic> _postEventWithModalityFallback(
+      Map<String, dynamic> payload) async {
+    try {
+      return await ApiClient.post(ApiConfig.eventsAll, body: payload);
+    } on ApiException catch (e) {
+      if (_isModalityRejected(e) && payload.containsKey('modality')) {
+        final fallback = Map<String, dynamic>.from(payload)..remove('modality');
+        return await ApiClient.post(ApiConfig.eventsAll, body: fallback);
+      }
+      rethrow;
+    }
+  }
+
+  static Future<dynamic> _patchEventWithModalityFallback(
+      String url, Map<String, dynamic> payload) async {
+    try {
+      return await ApiClient.patch(url, body: payload);
+    } on ApiException catch (e) {
+      if (_isModalityRejected(e) && payload.containsKey('modality')) {
+        final fallback = Map<String, dynamic>.from(payload)..remove('modality');
+        return await ApiClient.patch(url, body: fallback);
+      }
+      rethrow;
+    }
+  }
+
+  static Future<Map<String, EventModality>> _loadModalityOverrides() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_modalityOverridesKey);
+      if (raw == null || raw.isEmpty) return const {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const {};
+      final result = <String, EventModality>{};
+      decoded.forEach((key, value) {
+        final modality = EventModality.fromString(value?.toString());
+        if (key != null && modality != null) {
+          result[key.toString()] = modality;
+        }
+      });
+      return result;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Future<void> _saveModalityOverride(
+      String eventId, EventModality modality) async {
+    if (eventId.trim().isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final current = Map<String, String>.from(
+        (jsonDecode(prefs.getString(_modalityOverridesKey) ?? '{}') as Map)
+            .map((k, v) => MapEntry(k.toString(), v.toString())),
+      );
+      current[eventId] = modality.name;
+      await prefs.setString(_modalityOverridesKey, jsonEncode(current));
+    } catch (_) {}
   }
 }
