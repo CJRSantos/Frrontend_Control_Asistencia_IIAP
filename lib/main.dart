@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -103,10 +104,13 @@ class MyApp extends StatelessWidget {
             colorScheme: ColorScheme.fromSeed(
               seedColor: accent.lightPrimary,
               primary: accent.lightPrimary,
+              onPrimary: ThemeService.onColor(accent.lightPrimary),
               secondary: accent.accentSample,
+              onSecondary: ThemeService.onColor(accent.accentSample),
               surface: accent.lightCardBg,
               onSurface: const Color(0xFF0F172A),
               primaryContainer: accent.lightContainer,
+              onPrimaryContainer: ThemeService.onColor(accent.lightContainer),
               brightness: Brightness.light,
             ),
             navigationBarTheme: NavigationBarThemeData(
@@ -138,9 +142,44 @@ class MyApp extends StatelessWidget {
             elevatedButtonTheme: ElevatedButtonThemeData(
               style: ElevatedButton.styleFrom(
                 backgroundColor: accent.lightPrimary,
-                foregroundColor: Colors.white,
+                foregroundColor: ThemeService.onColor(accent.lightPrimary),
+                disabledBackgroundColor: accent.lightPrimary.withValues(alpha: 0.36),
+                disabledForegroundColor:
+                    ThemeService.onColor(accent.lightPrimary).withValues(alpha: 0.72),
                 elevation: 2,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                backgroundColor: accent.lightPrimary,
+                foregroundColor: ThemeService.onColor(accent.lightPrimary),
+                disabledBackgroundColor: accent.lightPrimary.withValues(alpha: 0.36),
+                disabledForegroundColor:
+                    ThemeService.onColor(accent.lightPrimary).withValues(alpha: 0.72),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: accent.lightPrimary,
+              ),
+            ),
+            outlinedButtonTheme: OutlinedButtonThemeData(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent.lightPrimary,
+                side: BorderSide(color: accent.lightPrimary.withValues(alpha: 0.75)),
+              ),
+            ),
+            floatingActionButtonTheme: FloatingActionButtonThemeData(
+              backgroundColor: accent.lightPrimary,
+              foregroundColor: ThemeService.onColor(accent.lightPrimary),
+            ),
+            checkboxTheme: CheckboxThemeData(
+              fillColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected) ? accent.lightPrimary : null),
+              checkColor: WidgetStatePropertyAll(
+                ThemeService.onColor(accent.lightPrimary),
               ),
             ),
             cardTheme: CardThemeData(
@@ -252,7 +291,9 @@ class MyApp extends StatelessWidget {
             checkboxTheme: CheckboxThemeData(
               fillColor: WidgetStateProperty.resolveWith((states) =>
                   states.contains(WidgetState.selected) ? accent.darkPrimary : null),
-              checkColor: WidgetStatePropertyAll(accent.darkScaffoldBg),
+              checkColor: WidgetStatePropertyAll(
+                ThemeService.onColor(accent.darkPrimary),
+              ),
               side: BorderSide(color: accent.darkCardBorder),
             ),
             radioTheme: RadioThemeData(
@@ -318,7 +359,7 @@ class MyApp extends StatelessWidget {
             ),
             floatingActionButtonTheme: FloatingActionButtonThemeData(
               backgroundColor: accent.darkPrimary,
-              foregroundColor: accent.darkScaffoldBg,
+              foregroundColor: ThemeService.onColor(accent.darkPrimary),
             ),
             snackBarTheme: SnackBarThemeData(
               backgroundColor: accent.darkCardBg,
@@ -332,11 +373,13 @@ class MyApp extends StatelessWidget {
             ),
             colorScheme: ColorScheme.dark(
               primary: accent.darkPrimary,
+              onPrimary: ThemeService.onColor(accent.darkPrimary),
               secondary: accent.accentSample,
+              onSecondary: ThemeService.onColor(accent.accentSample),
               surface: accent.darkCardBg,
               onSurface: Colors.white,
               primaryContainer: accent.darkContainer,
-              onPrimary: Colors.black,
+              onPrimaryContainer: ThemeService.onColor(accent.darkContainer),
               brightness: Brightness.dark,
             ),
             navigationBarTheme: NavigationBarThemeData(
@@ -368,8 +411,21 @@ class MyApp extends StatelessWidget {
             elevatedButtonTheme: ElevatedButtonThemeData(
               style: ElevatedButton.styleFrom(
                 backgroundColor: accent.darkPrimary,
-                foregroundColor: const Color(0xFF091417),
+                foregroundColor: ThemeService.onColor(accent.darkPrimary),
+                disabledBackgroundColor: accent.darkPrimary.withValues(alpha: 0.36),
+                disabledForegroundColor:
+                    ThemeService.onColor(accent.darkPrimary).withValues(alpha: 0.72),
                 elevation: 3,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                backgroundColor: accent.darkPrimary,
+                foregroundColor: ThemeService.onColor(accent.darkPrimary),
+                disabledBackgroundColor: accent.darkPrimary.withValues(alpha: 0.36),
+                disabledForegroundColor:
+                    ThemeService.onColor(accent.darkPrimary).withValues(alpha: 0.72),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),

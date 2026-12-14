@@ -3,7 +3,52 @@ import '../models/user_model.dart';
 import 'api_client.dart';
 import 'storage_service.dart';
 
+class OfficeOption {
+  const OfficeOption({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.city,
+    this.address,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String? city;
+  final String? address;
+
+  factory OfficeOption.fromJson(Map<String, dynamic> json) {
+    return OfficeOption(
+      id: json['id']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      name: json['name']?.toString().trim() ?? '',
+      city: json['city']?.toString().trim(),
+      address: json['address']?.toString().trim(),
+    );
+  }
+}
+
 class UsersService {
+  // Obtener catálogo real de oficinas institucionales desde el backend
+  static Future<List<OfficeOption>> getOffices() async {
+    final response = await ApiClient.get(ApiConfig.usersOffices);
+    final List<dynamic> rawList;
+    if (response is List) {
+      rawList = response;
+    } else if (response is Map<String, dynamic>) {
+      final nested = response['offices'] ?? response['data'] ?? response['items'];
+      rawList = nested is List ? nested : const [];
+    } else {
+      rawList = const [];
+    }
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(OfficeOption.fromJson)
+        .where((o) => o.name.isNotEmpty)
+        .toList();
+  }
+
   // Listar todos los usuarios (Solo ADMIN)
   static Future<List<UserModel>> findAll() async {
     final response = await ApiClient.get(ApiConfig.usersAll);
@@ -60,11 +105,27 @@ class UsersService {
     final response = await ApiClient.patch(ApiConfig.usersMe, body: data);
     var user = UserModel.fromJson(response as Map<String, dynamic>);
     final cachedUser = StorageService.currentUser;
-    if (cachedUser != null &&
-        cachedUser.id == user.id &&
-        user.gender == null &&
-        cachedUser.gender != null) {
-      user = user.copyWith(gender: cachedUser.gender);
+    if (cachedUser != null && cachedUser.id == user.id) {
+      user = user.copyWith(
+        gender: user.gender ??
+            (data['gender']?.toString().toUpperCase()) ??
+            cachedUser.gender,
+        officeLocation: user.officeLocation ??
+            (data['office_location']?.toString().trim()) ??
+            cachedUser.officeLocation,
+        workModality: user.workModality ??
+            (data['work_modality']?.toString().trim()) ??
+            cachedUser.workModality,
+        appTheme: user.appTheme ??
+            (data['app_theme']?.toString().trim().toLowerCase()) ??
+            cachedUser.appTheme,
+        appThemeMode: user.appThemeMode ??
+            (data['app_theme_mode']?.toString().trim().toLowerCase()) ??
+            cachedUser.appThemeMode,
+        photoUrl: (user.photoUrl != null && user.photoUrl!.trim().isNotEmpty)
+            ? user.photoUrl
+            : cachedUser.photoUrl,
+      );
     }
     await StorageService.updateCurrentUser(user);
     return user;

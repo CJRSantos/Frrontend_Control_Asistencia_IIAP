@@ -655,7 +655,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryColor,
-                        foregroundColor: Colors.white,
+                        foregroundColor: ThemeService.onColor(primaryColor),
                         shape: const StadiumBorder(),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 18, vertical: 10),

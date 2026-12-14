@@ -7,19 +7,41 @@ import '../config/api_config.dart';
 import '../models/user_model.dart';
 import 'api_client.dart';
 import 'storage_service.dart';
+import 'theme_service.dart';
 import 'desktop_oauth_service.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthService {
-  static UserModel _keepCachedGender(UserModel remoteUser) {
+  static UserModel _mergeCachedProfile(UserModel remoteUser) {
     final cachedUser = StorageService.currentUser;
-    if (cachedUser != null &&
-        cachedUser.id == remoteUser.id &&
-        remoteUser.gender == null &&
-        cachedUser.gender != null) {
-      return remoteUser.copyWith(gender: cachedUser.gender);
+    if (cachedUser != null && cachedUser.id == remoteUser.id) {
+      final effectivePhoto =
+          (remoteUser.photoUrl != null && remoteUser.photoUrl!.trim().isNotEmpty)
+              ? remoteUser.photoUrl
+              : ((cachedUser.photoUrl != null &&
+                      cachedUser.photoUrl!.trim().isNotEmpty)
+                  ? cachedUser.photoUrl
+                  : null);
+      return remoteUser.copyWith(
+        gender: remoteUser.gender ?? cachedUser.gender,
+        officeLocation: remoteUser.officeLocation ?? cachedUser.officeLocation,
+        workModality: remoteUser.workModality ?? cachedUser.workModality,
+        appTheme: remoteUser.appTheme ?? cachedUser.appTheme,
+        appThemeMode: remoteUser.appThemeMode ?? cachedUser.appThemeMode,
+        photoUrl: effectivePhoto,
+      );
     }
     return remoteUser;
+  }
+
+  static Future<void> _syncThemeFromUser(UserModel user) async {
+    if ((user.appTheme != null && user.appTheme!.isNotEmpty) ||
+        (user.appThemeMode != null && user.appThemeMode!.isNotEmpty)) {
+      await ThemeService.applyFromUser(
+        appTheme: user.appTheme,
+        appThemeMode: user.appThemeMode,
+      );
+    }
   }
 
   static Future<UserModel> login({
@@ -37,7 +59,7 @@ class AuthService {
 
     final token = response['access_token']?.toString() ?? '';
     final userJson = response['user'] as Map<String, dynamic>;
-    final user = _keepCachedGender(UserModel.fromJson(userJson));
+    final user = _mergeCachedProfile(UserModel.fromJson(userJson));
 
     await StorageService.saveSession(
       token: token,
@@ -45,6 +67,7 @@ class AuthService {
       email: email,
       password: password,
     );
+    await _syncThemeFromUser(user);
     return user;
   }
 
@@ -76,7 +99,7 @@ class AuthService {
 
     final token = response['access_token']?.toString() ?? '';
     final userJson = response['user'] as Map<String, dynamic>;
-    final user = _keepCachedGender(UserModel.fromJson(userJson));
+    final user = _mergeCachedProfile(UserModel.fromJson(userJson));
 
     await StorageService.saveSession(
       token: token,
@@ -84,6 +107,7 @@ class AuthService {
       email: email,
       password: password,
     );
+    await _syncThemeFromUser(user);
     return user;
   }
 
@@ -112,7 +136,7 @@ class AuthService {
 
       final token = response['access_token']?.toString() ?? '';
       final userJson = response['user'] as Map<String, dynamic>;
-      final user = _keepCachedGender(UserModel.fromJson(userJson));
+      final user = _mergeCachedProfile(UserModel.fromJson(userJson));
 
       await StorageService.saveSession(
         token: token,
@@ -120,6 +144,7 @@ class AuthService {
         email: email,
         password: password,
       );
+      await _syncThemeFromUser(user);
       debugPrint('Sesión revalidada silenciosamente con éxito');
       return true;
     } catch (e) {
@@ -154,13 +179,9 @@ class AuthService {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        final user = _keepCachedGender(UserModel.fromJson(data));
-        final String? currentPhoto = StorageService.currentUser?.photoUrl;
-        final String? effectivePhoto = (user.photoUrl != null && user.photoUrl!.trim().isNotEmpty)
-            ? user.photoUrl
-            : ((currentPhoto != null && currentPhoto.trim().isNotEmpty) ? currentPhoto : null);
-        final preservedUser = user.copyWith(photoUrl: effectivePhoto);
+        final preservedUser = _mergeCachedProfile(UserModel.fromJson(data));
         await StorageService.updateCurrentUser(preservedUser);
+        await _syncThemeFromUser(preservedUser);
         return true;
       } else if (response.statusCode == 401 || response.statusCode == 403) {
         final reauthenticated = await trySilentRelogin();
@@ -188,15 +209,11 @@ class AuthService {
 
   static Future<UserModel> getProfile() async {
     final response = await ApiClient.get(ApiConfig.authMe);
-    final user = _keepCachedGender(
+    final preservedUser = _mergeCachedProfile(
       UserModel.fromJson(response as Map<String, dynamic>),
     );
-    final String? currentPhoto = StorageService.currentUser?.photoUrl;
-    final String? effectivePhoto = (user.photoUrl != null && user.photoUrl!.trim().isNotEmpty)
-        ? user.photoUrl
-        : ((currentPhoto != null && currentPhoto.trim().isNotEmpty) ? currentPhoto : null);
-    final preservedUser = user.copyWith(photoUrl: effectivePhoto);
     await StorageService.updateCurrentUser(preservedUser);
+    await _syncThemeFromUser(preservedUser);
     return preservedUser;
   }
 
@@ -274,12 +291,13 @@ class AuthService {
     );
     final token = response['access_token']?.toString() ?? '';
     final userJson = response['user'] as Map<String, dynamic>;
-    final user = _keepCachedGender(UserModel.fromJson(userJson));
+    final user = _mergeCachedProfile(UserModel.fromJson(userJson));
     await StorageService.saveSession(
       token: token,
       user: user,
       email: user.email,
     );
+    await _syncThemeFromUser(user);
     return user;
   }
 
@@ -358,7 +376,7 @@ class AuthService {
 
     final data = response as Map<String, dynamic>;
     final userMap = (data['user'] is Map) ? (data['user'] as Map<String, dynamic>) : data;
-    final updatedUser = _keepCachedGender(UserModel.fromJson(userMap));
+    final updatedUser = _mergeCachedProfile(UserModel.fromJson(userMap));
     final finalUser = updatedUser.email.isNotEmpty
         ? updatedUser
         : (StorageService.currentUser?.copyWith(email: cleanEmail) ?? updatedUser);
