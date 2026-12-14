@@ -1152,7 +1152,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                           (item) => item.dialCode == value,
                                         );
                                         final currentDigits = controller.text
-                                            .replaceAll(RegExp(r'\D'), '');
+                                            .replaceAll(RegExp(r'\D'), ''); 
                                         final adjustedDigits =
                                             currentDigits.substring(
                                                 0,
