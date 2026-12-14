@@ -4,6 +4,7 @@ import 'package:quick_actions/quick_actions.dart';
 import '../models/user_model.dart';
 import 'storage_service.dart';
 import '../screens/home_screen.dart';
+import '../screens/events/event_qr_generator_screen.dart';
 import '../screens/qr/qr_scanner_screen.dart';
 import '../screens/qr/qr_display_screen.dart';
 
@@ -69,8 +70,27 @@ class QuickActionsService {
       );
       if (_appliedShortcuts == configuration) return;
 
-      if (canManage) {
-        // ROLES: SUPERVISOR, ADMIN, SUPERADMIN, ADMIN_EVENTO, GESTOR_EVENTO
+      if (configuration.isEventAdmin) {
+        // ROL: ADMIN_EVENTO (solo gestión de eventos y gestores, sin Asistencia laboral)
+        items.addAll([
+          const ShortcutItem(
+            type: actionDisplayQr,
+            localizedTitle: 'Generar QR de Evento',
+            icon: 'ic_shortcut_display_qr',
+          ),
+          const ShortcutItem(
+            type: actionScanQr,
+            localizedTitle: 'Escanear QR',
+            icon: 'ic_shortcut_qr',
+          ),
+          const ShortcutItem(
+            type: actionSupervision,
+            localizedTitle: 'Gestores de eventos',
+            icon: 'ic_shortcut_supervision',
+          ),
+        ]);
+      } else if (canManage) {
+        // ROLES: SUPERVISOR, ADMIN, SUPERADMIN, GESTOR_EVENTO
         items.addAll([
           const ShortcutItem(
             type: actionDisplayQr,
@@ -84,11 +104,9 @@ class QuickActionsService {
           ),
           ShortcutItem(
             type: actionSupervision,
-            localizedTitle: configuration.isEventAdmin
-                ? 'Gestores de eventos'
-                : user.isAdmin
-                    ? 'Supervisión de Personal'
-                    : 'Horarios y Cuadrilla',
+            localizedTitle: user.isAdmin
+                ? 'Supervisión de Personal'
+                : 'Horarios y Cuadrilla',
             icon: 'ic_shortcut_supervision',
           ),
           const ShortcutItem(
@@ -146,7 +164,13 @@ class QuickActionsService {
         ),
       );
     } else if (shortcutType == actionDisplayQr) {
-      if (user != null && user.canManageAttendanceQr) {
+      if (user?.role == UserRole.ADMIN_EVENTO) {
+        navState.push(
+          MaterialPageRoute(
+            builder: (_) => const EventQrGeneratorScreen(),
+          ),
+        );
+      } else if (user != null && user.canManageAttendanceQr) {
         navState.push(
           MaterialPageRoute(
             builder: (_) => const QrDisplayScreen(mode: QrMode.attendance),
@@ -163,17 +187,23 @@ class QuickActionsService {
     } else if (shortcutType == actionSupervision) {
       navState.popUntil((route) => route.isFirst);
       if (user?.role == UserRole.ADMIN_EVENTO) {
-        HomeScreen.currentTabNotifier.value = 3;
-      } else if (user != null && user.canManageAttendanceQr) {
-        // Pestaña Personal / Horarios (índice 2)
+        // Pestaña Gestores (índice 2 en Admin de Eventos)
         HomeScreen.currentTabNotifier.value = 2;
+      } else if (user != null && user.canManageAttendanceQr && (!user.isSupervisor || user.isAdmin)) {
+        // Pestaña Personal (índice 3 en Admin/Gestor)
+        HomeScreen.currentTabNotifier.value = 3;
       } else {
-        HomeScreen.currentTabNotifier.value = 1;
+        // Pestaña Asistencia (índice 2 en Supervisor/Usuario)
+        HomeScreen.currentTabNotifier.value = 2;
       }
     } else if (shortcutType == actionMyAttendance) {
       navState.popUntil((route) => route.isFirst);
-      final user = StorageService.currentUser;
-      HomeScreen.currentTabNotifier.value = (user != null && user.canManageAttendanceQr) ? 1 : 2;
+      if (user?.role == UserRole.ADMIN_EVENTO) {
+        // Admin de Eventos no tiene pestaña de Asistencia -> dirigir a Eventos (índice 1)
+        HomeScreen.currentTabNotifier.value = 1;
+      } else {
+        HomeScreen.currentTabNotifier.value = 2;
+      }
     }
   }
 

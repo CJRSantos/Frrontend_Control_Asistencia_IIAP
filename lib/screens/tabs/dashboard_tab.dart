@@ -83,14 +83,16 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   Future<void> _loadInitialData() async {
-    final cachedToday = AttendanceService.getCachedTodayRecords();
-    if (mounted && cachedToday.isNotEmpty) {
-      setState(() {
-        _todayRecords = cachedToday;
-      });
+    final isEventAdmin = StorageService.currentUser?.role == UserRole.ADMIN_EVENTO;
+    if (!isEventAdmin) {
+      final cachedToday = AttendanceService.getCachedTodayRecords();
+      if (mounted && cachedToday.isNotEmpty) {
+        setState(() {
+          _todayRecords = cachedToday;
+        });
+      }
+      _fetchAttendanceData();
     }
-
-    _fetchAttendanceData();
     EventService.getEvents();
   }
 
@@ -102,6 +104,7 @@ class _DashboardTabState extends State<DashboardTab> {
 
   Future<void> _fetchAttendanceData() async {
     if (!mounted) return;
+    if (StorageService.currentUser?.role == UserRole.ADMIN_EVENTO) return;
     try {
       final records = await AttendanceService.getTodayRecords();
       if (mounted && _areRecordsDifferent(_todayRecords, records)) {
@@ -1629,9 +1632,23 @@ class _DashboardTabState extends State<DashboardTab> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
           child: Row(children: [
-            Text('Registros de hoy', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w700)),
-            const Spacer(),
-            Text(entry == null && exit == null ? 'Sin registros aún' : 'Tu asistencia', style: TextStyle(color: muted, fontSize: 12)),
+            Expanded(
+              child: Text(
+                'Registros de hoy',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                entry == null && exit == null ? 'Sin registros aún' : 'Tu asistencia',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+            ),
           ]),
         ),
         Row(children: [
@@ -1707,9 +1724,9 @@ class _DashboardTabState extends State<DashboardTab> {
         Divider(height: 1, color: border),
         const SizedBox(height: 11),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(Icons.apartment_rounded, size: 16, color: muted), const SizedBox(width: 6), Text(location, style: TextStyle(color: muted, fontSize: 12))]),
+          Row(children: [Icon(Icons.apartment_rounded, size: 16, color: muted), const SizedBox(width: 6), Expanded(child: Text(location, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)))]),
           const SizedBox(height: 8),
-          Row(children: [Expanded(child: Text(_getCurrentShiftLabel(), style: TextStyle(color: muted, fontSize: 12))), Text(schedule, style: TextStyle(color: ink, fontSize: 11, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))]),
+          Row(children: [Expanded(child: Text(_getCurrentShiftLabel(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12))), const SizedBox(width: 8), Text(schedule, style: TextStyle(color: ink, fontSize: 11, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))]),
         ]),
       ]),
     );
@@ -2042,7 +2059,7 @@ class _DashboardTabState extends State<DashboardTab> {
                 const SizedBox(height: 16),
                 Text(entry == null ? 'Qué gusto verte hoy. Tu turno está programado de ${schedule.checkInTimeFormatted} a ${schedule.checkOutTimeFormatted} y aún no registras tu entrada.' : exit == null ? 'Tu entrada quedó registrada a las ${time(entry)}. Recuerda registrar tu salida al finalizar tu jornada.' : 'Tu jornada de hoy quedó registrada. ¡Que tengas un buen día!', style: TextStyle(color: inkColor, fontSize: 14, height: 1.45)),
                 const SizedBox(height: 15), Divider(height: 1, color: border), const SizedBox(height: 10),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.apartment_rounded, size: 16, color: inkColor), const SizedBox(width: 6), Text('IIAP, Sede Central, Iquitos', style: TextStyle(color: inkColor, fontSize: 12))]), const SizedBox(height: 8), Row(children: [Expanded(child: Text(_isAfternoonShift ? 'Turno Tarde' : 'Turno Mañana', style: TextStyle(color: inkColor, fontSize: 12))), Text(_currentShiftTimeRange, style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))])]),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.apartment_rounded, size: 16, color: inkColor), const SizedBox(width: 6), Expanded(child: Text(user.officeLocation?.isNotEmpty == true ? user.officeLocation! : 'Sede Central IIAP - Iquitos', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inkColor, fontSize: 12)))]), const SizedBox(height: 8), Row(children: [Expanded(child: Text(_isAfternoonShift ? 'Turno Tarde' : 'Turno Mañana', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inkColor, fontSize: 12))), const SizedBox(width: 8), Text(_currentShiftTimeRange, style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))])]),
               ]),
             ),
             Container(
@@ -2054,7 +2071,7 @@ class _DashboardTabState extends State<DashboardTab> {
                 const SizedBox(height: 19), SizedBox(width: double.infinity, height: 52, child: ElevatedButton.icon(onPressed: () => _handleEscanearQr(context), icon: Icon(Icons.qr_code_scanner_rounded, color: accent, size: 19), label: Text('Escanear código QR', style: TextStyle(color: accent, fontSize: 14, fontWeight: FontWeight.w700)), style: ElevatedButton.styleFrom(backgroundColor: surface, foregroundColor: accent, elevation: 0, shape: const StadiumBorder()))),
               ]),
             ),
-            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 9), child: Row(children: [Text('Registros de hoy', style: TextStyle(color: titleColor, fontSize: 15, fontWeight: FontWeight.w700)), const Spacer(), Text(entry == null && exit == null ? 'Sin registros aún' : 'Actualizado', style: TextStyle(color: mutedColor, fontSize: 12))])),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 9), child: Row(children: [Expanded(child: Text('Registros de hoy', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: titleColor, fontSize: 15, fontWeight: FontWeight.w700))), const SizedBox(width: 8), Flexible(child: Text(entry == null && exit == null ? 'Sin registros aún' : 'Actualizado', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedColor, fontSize: 12)))])),
             Row(children: [Expanded(child: _buildCompactAttendanceRecord('Entrada', time(entry), Icons.login_rounded, border, inkColor, surface)), const SizedBox(width: 14), Expanded(child: _buildCompactAttendanceRecord('Salida', time(exit), Icons.logout_rounded, border, inkColor, surface))]),
           ]),
         ),

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,8 +8,6 @@ import '../../models/user_model.dart';
 import '../../services/storage_service.dart';
 import '../../services/attendance_service.dart';
 import '../../services/pdf_report_service.dart';
-import '../../services/connectivity_service.dart';
-import '../../widgets/app_cached_avatar.dart';
 import '../../widgets/photo_viewer_dialog.dart';
 import '../../widgets/dashboard_user_header.dart';
 import '../../services/theme_service.dart';
@@ -722,7 +719,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                             child: ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: primary,
-                                foregroundColor: Colors.white,
+                                foregroundColor: ThemeService.onColor(primary),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12)),
                                 padding:
@@ -1471,7 +1468,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                 child: ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: primary,
-                                    foregroundColor: Colors.white,
+                                    foregroundColor:
+                                        ThemeService.onColor(primary),
                                     shape: RoundedRectangleBorder(
                                         borderRadius:
                                             BorderRadius.circular(12)),
@@ -2042,12 +2040,16 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
   Widget _buildTopUserHeader(
       BuildContext context, UserModel? user, Color primaryColor) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    const darkSlate = Color(0xFF0F172A);
-    final name = user?.fullName ?? 'Colaborador';
-    final position = user?.position?.isNotEmpty == true
-        ? user!.position!
-        : (user?.role.displayName ?? 'Colaborador');
+    final effectiveUser = user ??
+        UserModel(
+          id: '',
+          email: '',
+          fullName: 'Colaborador',
+          role: UserRole.USER,
+        );
+    final subtitle = effectiveUser.position?.isNotEmpty == true
+        ? effectiveUser.position!
+        : effectiveUser.role.displayName;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -2055,79 +2057,10 @@ class _AttendanceTabState extends State<AttendanceTab> {
         color: _cardBg(context),
         border: Border(bottom: BorderSide(color: _cardBorder(context))),
       ),
-      child: Row(
-        children: [
-          AppCachedAvatar(
-            imageUrl: user?.photoUrl,
-            name: name,
-            size: 44,
-            backgroundColor: primaryColor,
-            textColor: Colors.white,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 20),
-                  child: Text(
-                    name,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : darkSlate,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Text(
-                  position,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ValueListenableBuilder<bool>(
-            valueListenable: ConnectivityService.isOnlineNotifier,
-            builder: (context, online, _) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-              decoration: BoxDecoration(
-                color: online
-                    ? const Color(0xFFD2F3E2)
-                    : const Color(0xFFFCE2E2),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.circle,
-                    size: 8,
-                    color: online ? const Color(0xFF18794E) : Colors.red,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    online ? 'En línea' : 'Offline',
-                    style: TextStyle(
-                      color: online
-                          ? const Color(0xFF155D42)
-                          : Colors.red.shade800,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+      child: DashboardUserHeader(
+        user: effectiveUser,
+        subtitle: subtitle,
+        offlineLabel: 'Offline',
       ),
     );
   }
@@ -2348,7 +2281,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
             final canManageAttendance = user?.canManageAttendanceQr == true;
             final canEditAttendance = user?.canEditAttendance == true;
 
-            if (isSupervisor && user != null) {
+            if (isSupervisor) {
               if (_allRecords.isEmpty && !_isLoadingAll && !_hasFetchedAll) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted) _loadAllRecords();
