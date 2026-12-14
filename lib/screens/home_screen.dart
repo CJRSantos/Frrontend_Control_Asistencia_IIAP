@@ -241,75 +241,107 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final List<Widget> pages;
         final List<NavigationDestination> destinations;
 
-        if (canManageStaff && (!currentUser!.isSupervisor || isAdmin)) {
-          pages = [
-            DashboardTab(
-              key: const ValueKey('tab_dashboard'),
-              onNavigateToProfile: () => _selectTab(4),
-            ),
-            _activatedTabs.contains(1)
-                ? isEventAdmin
-                    ? const EventAdminEventsTab(
-                        key: ValueKey('tab_event_admin_events'),
-                      )
-                    : const EventsListScreen(key: ValueKey('tab_events'))
-                : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
-            _activatedTabs.contains(2)
-                ? const AttendanceTab(key: ValueKey('tab_attendance'))
-                : const SizedBox.shrink(key: ValueKey('tab_attendance_placeholder')),
-            _activatedTabs.contains(3)
-                ? isEventAdmin
-                    ? EventManagersTab(
-                        key: const ValueKey('tab_event_managers'),
-                        onBack: () => _selectTab(0),
-                      )
-                    : const SupervisorsTab(key: ValueKey('tab_supervisors'))
-                : const SizedBox.shrink(key: ValueKey('tab_supervisors_placeholder')),
-            _activatedTabs.contains(4)
-                ? const ProfileTab(key: ValueKey('tab_profile'))
-                : const SizedBox.shrink(key: ValueKey('tab_profile_placeholder')),
-          ];
-
-          destinations = [
-            const NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'Inicio',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.event_outlined),
-              selectedIcon: Icon(Icons.event_rounded),
-              label: 'Eventos',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.access_time_rounded),
-              selectedIcon: Icon(Icons.access_time_filled_rounded),
-              label: 'Asistencia',
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.groups_outlined),
-              selectedIcon: const Icon(Icons.groups_rounded),
-              label: isEventAdmin ? 'Gestores' : 'Personal',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Perfil',
-            ),
-          ];
-        } else {
-          // Colaborador regular: Inicio, Eventos, Asistencia, Perfil
+        if (isEventAdmin) {
+          // Admin de Eventos: Inicio, Eventos, Gestores, Perfil (sin Asistencia)
           pages = [
             DashboardTab(
               key: const ValueKey('tab_dashboard'),
               onNavigateToProfile: () => _selectTab(3),
             ),
             _activatedTabs.contains(1)
-                ? isEventAdmin
-                    ? const EventAdminEventsTab(
-                        key: ValueKey('tab_event_admin_events'),
-                      )
-                    : const EventsListScreen(key: ValueKey('tab_events'))
+                ? const EventAdminEventsTab(
+                    key: ValueKey('tab_event_admin_events'),
+                  )
+                : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
+            _activatedTabs.contains(2)
+                ? EventManagersTab(
+                    key: const ValueKey('tab_event_managers'),
+                    onBack: () => _selectTab(0),
+                  )
+                : const SizedBox.shrink(key: ValueKey('tab_event_managers_placeholder')),
+            _activatedTabs.contains(3)
+                ? const ProfileTab(key: ValueKey('tab_profile'))
+                : const SizedBox.shrink(key: ValueKey('tab_profile_placeholder')),
+          ];
+
+          destinations = const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Inicio',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.event_outlined),
+              selectedIcon: Icon(Icons.event_rounded),
+              label: 'Eventos',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.groups_outlined),
+              selectedIcon: Icon(Icons.groups_rounded),
+              label: 'Gestores',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Perfil',
+            ),
+          ];
+        } else if (canManageStaff && (!currentUser!.isSupervisor || isAdmin)) {
+          pages = [
+            DashboardTab(
+              key: const ValueKey('tab_dashboard'),
+              onNavigateToProfile: () => _selectTab(4),
+            ),
+            _activatedTabs.contains(1)
+                ? const EventsListScreen(key: ValueKey('tab_events'))
+                : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
+            _activatedTabs.contains(2)
+                ? const AttendanceTab(key: ValueKey('tab_attendance'))
+                : const SizedBox.shrink(key: ValueKey('tab_attendance_placeholder')),
+            _activatedTabs.contains(3)
+                ? const SupervisorsTab(key: ValueKey('tab_supervisors'))
+                : const SizedBox.shrink(key: ValueKey('tab_supervisors_placeholder')),
+            _activatedTabs.contains(4)
+                ? const ProfileTab(key: ValueKey('tab_profile'))
+                : const SizedBox.shrink(key: ValueKey('tab_profile_placeholder')),
+          ];
+
+          destinations = const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Inicio',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.event_outlined),
+              selectedIcon: Icon(Icons.event_rounded),
+              label: 'Eventos',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.access_time_rounded),
+              selectedIcon: Icon(Icons.access_time_filled_rounded),
+              label: 'Asistencia',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.groups_outlined),
+              selectedIcon: Icon(Icons.groups_rounded),
+              label: 'Personal',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Perfil',
+            ),
+          ];
+        } else {
+          // Supervisor y Colaborador regular: Inicio, Eventos, Asistencia, Perfil
+          pages = [
+            DashboardTab(
+              key: const ValueKey('tab_dashboard'),
+              onNavigateToProfile: () => _selectTab(3),
+            ),
+            _activatedTabs.contains(1)
+                ? const EventsListScreen(key: ValueKey('tab_events'))
                 : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
             _activatedTabs.contains(2)
                 ? const AttendanceTab(key: ValueKey('tab_attendance'))
@@ -319,23 +351,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 : const SizedBox.shrink(key: ValueKey('tab_profile_placeholder')),
           ];
 
-          destinations = [
-            const NavigationDestination(
+          destinations = const [
+            NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home_rounded),
               label: 'Inicio',
             ),
-            const NavigationDestination(
+            NavigationDestination(
               icon: Icon(Icons.event_outlined),
               selectedIcon: Icon(Icons.event_rounded),
               label: 'Eventos',
             ),
-            const NavigationDestination(
+            NavigationDestination(
               icon: Icon(Icons.access_time_rounded),
               selectedIcon: Icon(Icons.access_time_filled_rounded),
               label: 'Asistencia',
             ),
-            const NavigationDestination(
+            NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded),
               label: 'Perfil',
@@ -455,8 +487,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                   ? currentUser!.fullName[0]
                                                   : 'U')
                                               .toUpperCase(),
-                                          style: const TextStyle(
-                                            color: Colors.white,
+                                          style: TextStyle(
+                                            color: ThemeService.onPrimaryColor(context),
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13,
                                           ),

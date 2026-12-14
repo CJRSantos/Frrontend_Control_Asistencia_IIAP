@@ -19,7 +19,6 @@ class _ShiftDraft {
     required this.start,
     required this.end,
     required this.enabled,
-    this.isCustom = false,
   });
 
   final String name;
@@ -27,7 +26,6 @@ class _ShiftDraft {
   TimeOfDay start;
   TimeOfDay end;
   bool enabled;
-  final bool isCustom;
 }
 
 class CreateEventScreen extends StatefulWidget {
@@ -155,7 +153,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
               fallback: const TimeOfDay(hour: 12, minute: 0),
             ),
             enabled: saved.enabled,
-            isCustom: true,
           ),
         );
       }
@@ -368,115 +365,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       shift.end = endPicked;
       shift.enabled = true;
     });
-  }
-
-  Future<void> _addCustomShift() async {
-    final nameController = TextEditingController();
-    var start = _startTime;
-    var end = _endTime;
-    if (_toMinutes(end) <= _toMinutes(start)) {
-      start = const TimeOfDay(hour: 12, minute: 0);
-      end = const TimeOfDay(hour: 14, minute: 0);
-    }
-
-    final created = await showDialog<_ShiftDraft>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          return AlertDialog(
-            title: const Text('Agregar turno'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: nameController,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre del turno',
-                    hintText: 'Ej. Turno Especial',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final picked = await _EventTimePickerDialog.show(
-                            context: ctx,
-                            initialTime: start,
-                            title: 'Hora de inicio',
-                            icon: Icons.access_time_rounded,
-                          );
-                          if (picked != null) {
-                            setDialogState(() => start = picked);
-                          }
-                        },
-                        icon: const Icon(Icons.schedule_rounded, size: 16),
-                        label: Text('Inicio ${_formatTime(start)}'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final picked = await _EventTimePickerDialog.show(
-                            context: ctx,
-                            initialTime: end,
-                            title: 'Hora de fin',
-                            icon: Icons.timer_outlined,
-                          );
-                          if (picked != null) {
-                            setDialogState(() => end = picked);
-                          }
-                        },
-                        icon: const Icon(Icons.schedule_rounded, size: 16),
-                        label: Text('Fin ${_formatTime(end)}'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final label = nameController.text.trim();
-                  if (label.isEmpty) return;
-                  if (_toMinutes(end) <= _toMinutes(start)) return;
-                  final slug = label
-                      .toLowerCase()
-                      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-                      .replaceAll(RegExp(r'^_+|_+$'), '');
-                  Navigator.of(ctx).pop(
-                    _ShiftDraft(
-                      name: slug.isEmpty
-                          ? 'custom_${DateTime.now().millisecondsSinceEpoch}'
-                          : slug,
-                      label: label,
-                      start: start,
-                      end: end,
-                      enabled: true,
-                      isCustom: true,
-                    ),
-                  );
-                },
-                child: const Text('Agregar'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    nameController.dispose();
-    if (created != null && mounted) {
-      setState(() => _shifts.add(created));
-    }
   }
 
   Future<void> _submit() async {
@@ -1226,44 +1114,18 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Turnos',
-                      style: TextStyle(
-                        color: titleColor,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Selecciona los turnos habilitados para asistir',
-                      style: TextStyle(color: mutedColor, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _isSubmitting ? null : _addCustomShift,
-                icon: const Icon(Icons.add_rounded, size: 17),
-                label: const Text('Agregar'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: titleColor,
-                  side: BorderSide(color: border),
-                  shape: const StadiumBorder(),
-                  visualDensity: VisualDensity.compact,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-              ),
-            ],
+          Text(
+            'Turnos',
+            style: TextStyle(
+              color: titleColor,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Selecciona los turnos habilitados para asistir',
+            style: TextStyle(color: mutedColor, fontSize: 12),
           ),
           const SizedBox(height: 12),
           for (var i = 0; i < _shifts.length; i++) ...[
@@ -1296,7 +1158,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           ? null
           : () => setState(() => shift.enabled = !shift.enabled),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: shift.enabled ? accent.withValues(alpha: 0.04) : fieldFill,
           borderRadius: BorderRadius.circular(14),
@@ -1314,59 +1176,34 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    shift.label,
-                    style: TextStyle(
-                      color: titleColor,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  InkWell(
-                    onTap: _isSubmitting ? null : () => _editShiftTime(shift),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${_formatTime(shift.start)} - ${_formatTime(shift.end)}',
-                            style: TextStyle(
-                              color: mutedColor,
-                              fontSize: 12,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.edit_outlined,
-                            size: 12,
-                            color: mutedColor,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+              child: Text(
+                shift.label,
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            if (shift.isCustom)
-              IconButton(
-                tooltip: 'Eliminar turno',
-                visualDensity: VisualDensity.compact,
-                onPressed: _isSubmitting
-                    ? null
-                    : () => setState(() => _shifts.remove(shift)),
-                icon: Icon(Icons.close_rounded, size: 17, color: mutedColor),
+            IconButton(
+              tooltip: 'Editar horario de ${shift.label}',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              padding: EdgeInsets.zero,
+              splashRadius: 18,
+              onPressed: _isSubmitting ? null : () => _editShiftTime(shift),
+              icon: Icon(
+                Icons.edit_outlined,
+                size: 18,
+                color: shift.enabled ? accent : mutedColor,
               ),
+            ),
+            const SizedBox(width: 4),
             Checkbox(
               value: shift.enabled,
               activeColor: accent,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(5),
               ),
@@ -1761,49 +1598,59 @@ class _EventTimePickerDialogState extends State<_EventTimePickerDialog> {
               ),
               const SizedBox(height: 16),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: TextButton.styleFrom(
-                      backgroundColor: panelBg,
-                      foregroundColor: titleColor,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 10,
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: TextButton.styleFrom(
+                        backgroundColor: panelBg,
+                        foregroundColor: titleColor,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        shape: const StadiumBorder(),
                       ),
-                      shape: const StadiumBorder(),
-                    ),
-                    child: const Text(
-                      'Cancelar',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Cancelar',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () {
-                      final h = int.tryParse(_hourController.text) ?? _hour;
-                      final m = int.tryParse(_minuteController.text) ?? _minute;
-                      Navigator.of(context).pop(
-                        TimeOfDay(
-                          hour: h.clamp(0, 23),
-                          minute: m.clamp(0, 59),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        final h = int.tryParse(_hourController.text) ?? _hour;
+                        final m =
+                            int.tryParse(_minuteController.text) ?? _minute;
+                        Navigator.of(context).pop(
+                          TimeOfDay(
+                            hour: h.clamp(0, 23),
+                            minute: m.clamp(0, 59),
+                          ),
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: onAccent,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
                         ),
-                      );
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: onAccent,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 10,
+                        shape: const StadiumBorder(),
                       ),
-                      shape: const StadiumBorder(),
-                    ),
-                    child: const Text(
-                      'Confirmar',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Confirmar',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ),
                   ),
                 ],

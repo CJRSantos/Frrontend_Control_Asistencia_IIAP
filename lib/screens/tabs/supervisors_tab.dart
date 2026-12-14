@@ -294,7 +294,7 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: primary,
-              foregroundColor: Colors.white,
+              foregroundColor: ThemeService.onColor(primary),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             ),
@@ -1839,7 +1839,7 @@ class _ScheduleBottomSheetState extends State<_ScheduleBottomSheet> {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: ThemeService.onColor(primary),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   elevation: 0,
                 ),

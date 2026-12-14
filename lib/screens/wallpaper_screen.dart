@@ -292,7 +292,7 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
                             onPressed: _isPicking ? null : _showImageSourceModal,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primary,
-                              foregroundColor: Colors.white,
+                              foregroundColor: ThemeService.onColor(primary),
                               elevation: 0,
                               shape: const StadiumBorder(),
                               side: isCustomSelected

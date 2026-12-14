@@ -57,6 +57,10 @@ class UserModel {
   final String fullName;
   final UserRole role;
   final String? position;
+  final String? officeLocation;
+  final String? workModality;
+  final String? appTheme;
+  final String? appThemeMode;
   final String? documentNumber;
   final String? phoneNumber;
   final String? gender;
@@ -76,6 +80,10 @@ class UserModel {
     required this.fullName,
     required this.role,
     this.position,
+    this.officeLocation,
+    this.workModality,
+    this.appTheme,
+    this.appThemeMode,
     this.documentNumber,
     this.phoneNumber,
     this.gender,
@@ -97,7 +105,7 @@ class UserModel {
   bool get isSupervisor => role == UserRole.SUPERVISOR;
   bool get canManageAttendanceQr =>
       isAdmin || isSupervisor || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
-  bool get canEditAttendance => isAdmin || isSupervisor || role == UserRole.ADMIN_EVENTO;
+  bool get canEditAttendance => isAdmin || isSupervisor;
   bool get canManageEvents =>
       isAdmin || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
   /// Oficina asignada al usuario (vacía por defecto si no ha sido configurada)
@@ -124,6 +132,18 @@ class UserModel {
       fullName: rawFullName,
       role: effectiveRole,
       position: cleanPos,
+      officeLocation: (json['office_location'] ?? json['officeLocation'])?.toString().trim().isNotEmpty == true
+          ? (json['office_location'] ?? json['officeLocation']).toString().trim()
+          : null,
+      workModality: (json['work_modality'] ?? json['workModality'])?.toString().trim().isNotEmpty == true
+          ? (json['work_modality'] ?? json['workModality']).toString().trim()
+          : null,
+      appTheme: (json['app_theme'] ?? json['appTheme'])?.toString().trim().isNotEmpty == true
+          ? (json['app_theme'] ?? json['appTheme']).toString().trim().toLowerCase()
+          : null,
+      appThemeMode: (json['app_theme_mode'] ?? json['appThemeMode'])?.toString().trim().isNotEmpty == true
+          ? (json['app_theme_mode'] ?? json['appThemeMode']).toString().trim().toLowerCase()
+          : null,
       documentNumber: json['document_number']?.toString(),
       phoneNumber: json['phone_number']?.toString(),
       gender: json['gender']?.toString().toUpperCase(),
@@ -151,6 +171,10 @@ class UserModel {
       'full_name': fullName,
       'role': role.name,
       'position': position,
+      if (officeLocation != null) 'office_location': officeLocation,
+      if (workModality != null) 'work_modality': workModality,
+      if (appTheme != null) 'app_theme': appTheme,
+      if (appThemeMode != null) 'app_theme_mode': appThemeMode,
       'document_number': documentNumber,
       'phone_number': phoneNumber,
       'gender': gender,
@@ -172,6 +196,10 @@ class UserModel {
     String? fullName,
     UserRole? role,
     String? position,
+    String? officeLocation,
+    String? workModality,
+    String? appTheme,
+    String? appThemeMode,
     String? documentNumber,
     String? phoneNumber,
     String? gender,
@@ -191,6 +219,10 @@ class UserModel {
       fullName: fullName ?? this.fullName,
       role: role ?? this.role,
       position: position ?? this.position,
+      officeLocation: officeLocation ?? this.officeLocation,
+      workModality: workModality ?? this.workModality,
+      appTheme: appTheme ?? this.appTheme,
+      appThemeMode: appThemeMode ?? this.appThemeMode,
       documentNumber: documentNumber ?? this.documentNumber,
       phoneNumber: phoneNumber ?? this.phoneNumber,
       gender: gender ?? this.gender,

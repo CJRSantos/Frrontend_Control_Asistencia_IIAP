@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../../utils/responsive.dart';
 import '../attendance/team_attendance_today_screen.dart';
@@ -548,11 +548,31 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
         data: _attendanceQrPayload,
         version: QrVersions.auto,
         errorCorrectionLevel: QrErrorCorrectLevel.H,
-        color: const Color(0xFF151A19),
-        emptyColor: Colors.white,
+        eyeStyle: const QrEyeStyle(
+          eyeShape: QrEyeShape.square,
+          color: Color(0xFF151A19),
+        ),
+        dataModuleStyle: const QrDataModuleStyle(
+          dataModuleShape: QrDataModuleShape.square,
+          color: Color(0xFF151A19),
+        ),
         gapless: true,
       );
-      final imageData = await painter.toImageData(1024);
+      const size = 1024.0;
+      const padding = 64.0;
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, size, size),
+        Paint()..color = Colors.white,
+      );
+      canvas.translate(padding, padding);
+      painter.paint(canvas, const Size.square(size - padding * 2));
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(size.toInt(), size.toInt());
+      final imageData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      picture.dispose();
       if (imageData == null) throw StateError('No se pudo crear la imagen QR.');
       await _qrShareChannel.invokeMethod<void>('shareQrImage', {
         'image': imageData.buffer.asUint8List(

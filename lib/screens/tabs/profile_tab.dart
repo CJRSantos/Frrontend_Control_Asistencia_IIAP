@@ -69,13 +69,32 @@ class ProfileTab extends StatefulWidget {
 
 class _ProfileTabState extends State<ProfileTab> {
   final ImagePicker _picker = ImagePicker();
-  String _selectedOfficeModality = 'Híbrido';
-  String _selectedOfficeLocation = 'Oficina Central - Piso 4';
+  String _selectedOfficeModality = '';
+  String _selectedOfficeLocation = '';
 
   @override
   void initState() {
     super.initState();
+    _hydrateOfficeFromLocal();
     _refreshProfile();
+  }
+
+  Future<void> _hydrateOfficeFromLocal() async {
+    final user = StorageService.currentUser;
+    if (user == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final location = user.officeLocation?.trim().isNotEmpty == true
+        ? user.officeLocation!.trim()
+        : (prefs.getString('office_location_${user.id}')?.trim() ?? '');
+    final modality = user.workModality?.trim().isNotEmpty == true
+        ? user.workModality!.trim()
+        : (prefs.getString('office_modality_${user.id}')?.trim() ?? '');
+    if (mounted) {
+      setState(() {
+        _selectedOfficeLocation = location;
+        _selectedOfficeModality = modality;
+      });
+    }
   }
 
   Future<void> _refreshProfile() async {
@@ -84,16 +103,28 @@ class _ProfileTabState extends State<ProfileTab> {
       final user = StorageService.currentUser;
       if (user != null) {
         final prefs = await SharedPreferences.getInstance();
-        final modality = prefs.getString('office_modality_${user.id}');
-        final location = prefs.getString('office_location_${user.id}');
+        final remoteLocation = user.officeLocation?.trim() ?? '';
+        final remoteModality = user.workModality?.trim() ?? '';
+        final localLocation =
+            prefs.getString('office_location_${user.id}')?.trim() ?? '';
+        final localModality =
+            prefs.getString('office_modality_${user.id}')?.trim() ?? '';
+
+        final effectiveLocation =
+            remoteLocation.isNotEmpty ? remoteLocation : localLocation;
+        final effectiveModality =
+            remoteModality.isNotEmpty ? remoteModality : localModality;
+
+        if (remoteLocation.isNotEmpty) {
+          await prefs.setString('office_location_${user.id}', remoteLocation);
+        }
+        if (remoteModality.isNotEmpty) {
+          await prefs.setString('office_modality_${user.id}', remoteModality);
+        }
         if (mounted) {
           setState(() {
-            if (modality != null && modality.isNotEmpty) {
-              _selectedOfficeModality = modality;
-            }
-            if (location != null && location.isNotEmpty) {
-              _selectedOfficeLocation = location;
-            }
+            _selectedOfficeLocation = effectiveLocation;
+            _selectedOfficeModality = effectiveModality;
           });
         }
       }
@@ -101,6 +132,24 @@ class _ProfileTabState extends State<ProfileTab> {
         setState(() {});
       }
     } catch (_) {}
+  }
+
+  Future<void> _syncThemePreferenceToBackend() async {
+    final user = StorageService.currentUser;
+    if (user == null) return;
+    final themeId = ThemeService.currentAccent.id;
+    final modeId = ThemeService.currentThemeModeId;
+    await StorageService.updateCurrentUser(
+      user.copyWith(appTheme: themeId, appThemeMode: modeId),
+    );
+    try {
+      await UsersService.updateProfile({
+        'app_theme': themeId,
+        'app_theme_mode': modeId,
+      });
+    } catch (e) {
+      debugPrint('Tema guardado localmente; sincronización remota pendiente: $e');
+    }
   }
 
   @override
@@ -420,13 +469,15 @@ class _ProfileTabState extends State<ProfileTab> {
                                   ? null
                                   : () => _closeProfileInputDialog(ctx),
                               style: TextButton.styleFrom(
-                                  backgroundColor: surface,
-                                  foregroundColor: textColor,
-                                  minimumSize: const Size.fromHeight(34),
+                                  backgroundColor:
+                                      ThemeService.secondaryButtonBg(ctx),
+                                  foregroundColor:
+                                      ThemeService.secondaryButtonFg(ctx),
+                                  minimumSize: const Size.fromHeight(36),
                                   padding: EdgeInsets.zero),
                               child: const Text('Cancelar',
                                   style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w600)))),
                       const SizedBox(width: 8),
                       Expanded(
@@ -435,20 +486,24 @@ class _ProfileTabState extends State<ProfileTab> {
                                   isSaving || !isValid ? null : saveOfficeRole,
                               style: ElevatedButton.styleFrom(
                                   backgroundColor: primary,
-                                  foregroundColor: Colors.white,
+                                  foregroundColor: ThemeService.onColor(primary),
                                   disabledBackgroundColor:
-                                      primary.withValues(alpha: 0.4),
-                                  minimumSize: const Size.fromHeight(34),
+                                      primary.withValues(alpha: 0.36),
+                                  disabledForegroundColor:
+                                      ThemeService.onColor(primary)
+                                          .withValues(alpha: 0.72),
+                                  minimumSize: const Size.fromHeight(36),
                                   padding: EdgeInsets.zero),
                               child: isSaving
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 14,
                                       height: 14,
                                       child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white))
+                                          strokeWidth: 2,
+                                          color: ThemeService.onColor(primary)))
                                   : const Text('Guardar',
                                       style: TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w700)))),
                     ]),
                   ],
@@ -466,216 +521,491 @@ class _ProfileTabState extends State<ProfileTab> {
     if (!mounted) return;
     final modalityKey = 'office_modality_${user.id}';
     final locationKey = 'office_location_${user.id}';
+    final initialModality = (user.workModality?.trim().isNotEmpty == true
+            ? user.workModality!.trim()
+            : (prefs.getString(modalityKey)?.trim() ?? _selectedOfficeModality))
+        .trim();
+    const modalities = ['Híbrido', 'Presencial', 'Remoto'];
     String selectedModality =
-        prefs.getString(modalityKey) ?? _selectedOfficeModality;
-    if (selectedModality.isEmpty) selectedModality = 'H\u00edbrido';
-    var selectedOffice =
-        prefs.getString(locationKey) ?? _selectedOfficeLocation;
-    var isSaving = false;
-    final primary = ThemeService.primaryColor(context);
-    final offices = <String>{
-      selectedOffice,
-      'Oficina Central - Piso 4',
-      'Oficina Central - Piso 2',
-      'Sede Principal',
-    }.toList();
+        modalities.contains(initialModality) ? initialModality : 'Presencial';
+    final initialLocation = (user.officeLocation?.trim().isNotEmpty == true
+            ? user.officeLocation!.trim()
+            : (prefs.getString(locationKey)?.trim() ?? _selectedOfficeLocation))
+        .trim();
+
+    String? selectedOffice;
+    List<OfficeOption> offices = [];
+    bool isLoadingOffices = true;
+    String? officesError;
+    String? saveError;
+    bool isSaving = false;
+    bool hasStartedLoad = false;
 
     await showDialog<void>(
       context: context,
       builder: (_) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final text = isDark ? Colors.white : const Color(0xFF102027);
-          final muted =
-              isDark ? const Color(0xFF9BAAB5) : const Color(0xFF52636B);
-          final fill =
-              isDark ? const Color(0xFF172127) : const Color(0xFFF1F4F4);
-          final border =
-              isDark ? const Color(0xFF33464D) : const Color(0xFFCED8DA);
-          const modalities = ['H\u00edbrido', 'Presencial', 'Remoto'];
+          final primary = ThemeService.primaryColor(ctx);
+          final onPrimary = ThemeService.onColor(primary);
+          final dialogBg = ThemeService.cardBg(ctx);
+          final text = ThemeService.surfaceTextColor(ctx);
+          final muted = ThemeService.subtextColor(ctx);
+          final fill = ThemeService.secondaryButtonBg(ctx);
+          final border = ThemeService.cardBorder(ctx);
+
+          Future<void> loadOffices() async {
+            setDialogState(() {
+              isLoadingOffices = true;
+              officesError = null;
+            });
+            try {
+              final fetched = await UsersService.getOffices();
+              if (!ctx.mounted) return;
+              final names = fetched.map((o) => o.name).toList();
+              String? nextSelection = selectedOffice;
+              if (nextSelection == null &&
+                  initialLocation.isNotEmpty &&
+                  names.contains(initialLocation)) {
+                nextSelection = initialLocation;
+              } else if (nextSelection != null &&
+                  !names.contains(nextSelection)) {
+                nextSelection = null;
+              }
+              setDialogState(() {
+                offices = fetched;
+                selectedOffice = nextSelection;
+                isLoadingOffices = false;
+              });
+            } catch (e) {
+              if (!ctx.mounted) return;
+              setDialogState(() {
+                offices = [];
+                isLoadingOffices = false;
+                officesError =
+                    'No se pudieron cargar las oficinas desde el servidor.';
+              });
+            }
+          }
+
+          if (!hasStartedLoad) {
+            hasStartedLoad = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (ctx.mounted) loadOffices();
+            });
+          }
+
+          final canSave = !isSaving &&
+              !isLoadingOffices &&
+              offices.isNotEmpty &&
+              selectedOffice != null &&
+              selectedOffice!.trim().isNotEmpty;
+
           return Dialog(
             backgroundColor: Colors.transparent,
             insetPadding:
-                const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
             child: Container(
-              constraints: const BoxConstraints(maxWidth: 390),
-              padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+              constraints: const BoxConstraints(maxWidth: 400),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF101A1D) : Colors.white,
+                color: dialogBg,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: border),
               ),
               child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(children: [
-                      Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                              color: primary.withValues(alpha: .12),
-                              shape: BoxShape.circle),
-                          child: Icon(Icons.apartment_rounded,
-                              color: primary, size: 16)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Text('Seleccionar oficina',
-                                style: TextStyle(
-                                    color: text,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700)),
-                            Text('Sede y modalidad de trabajo',
-                                style: TextStyle(color: muted, fontSize: 9)),
-                          ])),
-                      IconButton(
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints.tightFor(
-                              width: 30, height: 30),
-                          padding: EdgeInsets.zero,
-                          onPressed: isSaving
-                              ? null
-                              : () => _closeProfileInputDialog(ctx),
-                          icon:
-                              Icon(Icons.close_rounded, size: 16, color: muted),
-                          style: IconButton.styleFrom(
-                              backgroundColor: fill,
-                              shape: const CircleBorder())),
-                    ]),
-                    const SizedBox(height: 10),
-                    Text('Sede principal',
-                        style: TextStyle(
-                            color: text,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.apartment_rounded,
+                        color: primary,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Seleccionar oficina',
+                            style: TextStyle(
+                              color: text,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            'Sede y modalidad de trabajo',
+                            style: TextStyle(color: muted, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: isSaving
+                          ? null
+                          : () => _closeProfileInputDialog(ctx),
+                      icon: Icon(Icons.close_rounded, size: 17, color: text),
+                      style: IconButton.styleFrom(
+                        backgroundColor: fill,
+                        shape: const CircleBorder(),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Sede principal',
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  if (isLoadingOffices)
+                    Container(
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: fill,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: border),
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Cargando oficinas disponibles...',
+                              style: TextStyle(color: muted, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (officesError != null)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444)
+                            .withValues(alpha: isDark ? 0.16 : 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            size: 18,
+                            color: Color(0xFFEF4444),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              officesError!,
+                              style: TextStyle(color: text, fontSize: 11.5),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: isSaving ? null : loadOffices,
+                            style: TextButton.styleFrom(
+                              foregroundColor: primary,
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            child: const Text(
+                              'Reintentar',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (offices.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: fill,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: border),
+                      ),
+                      child: Text(
+                        'No hay oficinas institucionales registradas.',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                    )
+                  else
                     DropdownButtonFormField<String>(
                       initialValue: selectedOffice,
                       isExpanded: true,
-                      icon: Icon(Icons.keyboard_arrow_down_rounded,
-                          color: muted, size: 16),
+                      dropdownColor: dialogBg,
+                      hint: Text(
+                        'Selecciona una oficina',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                      icon: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: muted,
+                        size: 20,
+                      ),
                       decoration: InputDecoration(
-                          filled: true,
-                          fillColor: fill,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 0),
-                          constraints: const BoxConstraints(
-                              minHeight: 35, maxHeight: 38),
-                          enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: border)),
-                          focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: primary))),
-                      style: TextStyle(color: text, fontSize: 9.5),
+                        filled: true,
+                        fillColor: fill,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: primary, width: 1.4),
+                        ),
+                      ),
+                      style: TextStyle(color: text, fontSize: 12),
                       items: offices
-                          .map((office) => DropdownMenuItem(
-                              value: office,
-                              child: Text(office,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis)))
+                          .map(
+                            (office) => DropdownMenuItem<String>(
+                              value: office.name,
+                              child: Text(
+                                office.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: text, fontSize: 12),
+                              ),
+                            ),
+                          )
                           .toList(),
                       onChanged: isSaving
                           ? null
                           : (value) {
                               if (value != null) {
-                                setDialogState(() => selectedOffice = value);
+                                setDialogState(() {
+                                  selectedOffice = value;
+                                  saveError = null;
+                                });
                               }
                             },
                     ),
-                    const SizedBox(height: 9),
-                    Text('Modalidad',
-                        style: TextStyle(
-                            color: text,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    Row(
-                        children: modalities.map((option) {
+                  const SizedBox(height: 12),
+                  Text(
+                    'Modalidad',
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: modalities.map((option) {
                       final selected = selectedModality == option;
                       return Expanded(
-                          child: Padding(
-                              padding: EdgeInsets.only(
-                                  right: option == modalities.last ? 0 : 5),
-                              child: InkWell(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: option == modalities.last ? 0 : 6,
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: isSaving
+                                ? null
+                                : () => setDialogState(
+                                      () => selectedModality = option,
+                                    ),
+                            child: Container(
+                              height: 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: selected ? primary : fill,
                                 borderRadius: BorderRadius.circular(20),
-                                onTap: isSaving
-                                    ? null
-                                    : () => setDialogState(
-                                        () => selectedModality = option),
-                                child: Container(
-                                    height: 25,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                        color: selected ? primary : fill,
-                                        borderRadius:
-                                            BorderRadius.circular(20)),
-                                    child: Text(option,
-                                        style: TextStyle(
-                                            color:
-                                                selected ? Colors.white : text,
-                                            fontSize: 8.5,
-                                            fontWeight: selected
-                                                ? FontWeight.w600
-                                                : FontWeight.w400))),
-                              )));
-                    }).toList()),
-                    const SizedBox(height: 11),
-                    Row(children: [
-                      Expanded(
-                          child: TextButton(
-                              onPressed: isSaving
-                                  ? null
-                                  : () => _closeProfileInputDialog(ctx),
-                              style: TextButton.styleFrom(
-                                  backgroundColor: fill,
-                                  foregroundColor: text,
-                                  minimumSize: const Size.fromHeight(33),
-                                  padding: EdgeInsets.zero),
-                              child: const Text('Cancelar',
-                                  style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w600)))),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: ElevatedButton(
+                                border: Border.all(
+                                  color: selected ? primary : border,
+                                ),
+                              ),
+                              child: Text(
+                                option,
+                                style: TextStyle(
+                                  color: selected ? onPrimary : text,
+                                  fontSize: 11.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  if (saveError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      saveError!,
+                      style: const TextStyle(
+                        color: Color(0xFFEF4444),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(
+                      child: TextButton(
                         onPressed: isSaving
                             ? null
+                            : () => _closeProfileInputDialog(ctx),
+                        style: TextButton.styleFrom(
+                          backgroundColor: fill,
+                          foregroundColor: text,
+                          minimumSize: const Size.fromHeight(38),
+                          shape: const StadiumBorder(),
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: const Text(
+                          'Cancelar',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: !canSave
+                            ? null
                             : () async {
-                                setDialogState(() => isSaving = true);
-                                await prefs.setString(
-                                    locationKey, selectedOffice);
-                                await prefs.setString(
-                                    modalityKey, selectedModality);
-                                if (mounted) {
-                                  setState(() {
-                                    _selectedOfficeLocation = selectedOffice;
-                                    _selectedOfficeModality = selectedModality;
+                                final chosenOffice = selectedOffice!.trim();
+                                setDialogState(() {
+                                  isSaving = true;
+                                  saveError = null;
+                                });
+                                try {
+                                  final updatedUser =
+                                      await UsersService.updateProfile({
+                                    'office_location': chosenOffice,
+                                    'work_modality': selectedModality,
+                                  });
+                                  await StorageService.updateCurrentUser(
+                                    updatedUser.copyWith(
+                                      officeLocation: chosenOffice,
+                                      workModality: selectedModality,
+                                    ),
+                                  );
+                                  await prefs.setString(
+                                    locationKey,
+                                    chosenOffice,
+                                  );
+                                  await prefs.setString(
+                                    modalityKey,
+                                    selectedModality,
+                                  );
+                                  if (mounted) {
+                                    setState(() {
+                                      _selectedOfficeLocation = chosenOffice;
+                                      _selectedOfficeModality =
+                                          selectedModality;
+                                    });
+                                  }
+                                  if (ctx.mounted) {
+                                    _closeProfileInputDialog(ctx);
+                                  }
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: const Text(
+                                          'Oficina y modalidad guardadas correctamente.',
+                                        ),
+                                        backgroundColor:
+                                            const Color(0xFF10B981),
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setDialogState(() {
+                                    isSaving = false;
+                                    saveError =
+                                        'No se pudo guardar en el servidor. Intenta nuevamente.';
                                   });
                                 }
-                                if (ctx.mounted) _closeProfileInputDialog(ctx);
                               },
                         style: ElevatedButton.styleFrom(
-                            backgroundColor: primary,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(33),
-                            padding: EdgeInsets.zero),
+                          backgroundColor: primary,
+                          foregroundColor: onPrimary,
+                          disabledBackgroundColor:
+                              primary.withValues(alpha: 0.36),
+                          disabledForegroundColor:
+                              onPrimary.withValues(alpha: 0.72),
+                          minimumSize: const Size.fromHeight(38),
+                          shape: const StadiumBorder(),
+                          elevation: 0,
+                          padding: EdgeInsets.zero,
+                        ),
                         child: isSaving
-                            ? const SizedBox(
-                                width: 13,
-                                height: 13,
+                            ? SizedBox(
+                                width: 15,
+                                height: 15,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white))
-                            : const Text('Guardar',
+                                  strokeWidth: 2,
+                                  color: onPrimary,
+                                ),
+                              )
+                            : const Text(
+                                'Guardar',
                                 style: TextStyle(
-                                    fontSize: 9, fontWeight: FontWeight.w700)),
-                      )),
-                    ]),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                    ),
                   ]),
+                ],
+              ),
             ),
           );
         },
@@ -912,13 +1242,15 @@ class _ProfileTabState extends State<ProfileTab> {
                                 ? null
                                 : () => _closeProfileInputDialog(ctx),
                             style: TextButton.styleFrom(
-                                backgroundColor: surface,
-                                foregroundColor: textColor,
-                                minimumSize: const Size.fromHeight(34),
+                                backgroundColor:
+                                    ThemeService.secondaryButtonBg(ctx),
+                                foregroundColor:
+                                    ThemeService.secondaryButtonFg(ctx),
+                                minimumSize: const Size.fromHeight(36),
                                 padding: EdgeInsets.zero),
                             child: const Text('Cancelar',
                                 style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w600)))),
                     const SizedBox(width: 8),
                     Expanded(
@@ -927,20 +1259,24 @@ class _ProfileTabState extends State<ProfileTab> {
                                 isSaving || !isValid ? null : saveDocument,
                             style: ElevatedButton.styleFrom(
                                 backgroundColor: primary,
-                                foregroundColor: Colors.white,
+                                foregroundColor: ThemeService.onColor(primary),
                                 disabledBackgroundColor:
-                                    primary.withValues(alpha: 0.4),
-                                minimumSize: const Size.fromHeight(34),
+                                    primary.withValues(alpha: 0.36),
+                                disabledForegroundColor:
+                                    ThemeService.onColor(primary)
+                                        .withValues(alpha: 0.72),
+                                minimumSize: const Size.fromHeight(36),
                                 padding: EdgeInsets.zero),
                             child: isSaving
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 14,
                                     height: 14,
                                     child: CircularProgressIndicator(
-                                        strokeWidth: 2, color: Colors.white))
+                                        strokeWidth: 2,
+                                        color: ThemeService.onColor(primary)))
                                 : const Text('Guardar',
                                     style: TextStyle(
-                                        fontSize: 10,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.w700)))),
                   ]),
                 ],
@@ -1239,13 +1575,15 @@ class _ProfileTabState extends State<ProfileTab> {
                                   ? null
                                   : () => _closeProfileInputDialog(ctx),
                               style: TextButton.styleFrom(
-                                  backgroundColor: surface,
-                                  foregroundColor: textColor,
-                                  minimumSize: const Size.fromHeight(34),
+                                  backgroundColor:
+                                      ThemeService.secondaryButtonBg(ctx),
+                                  foregroundColor:
+                                      ThemeService.secondaryButtonFg(ctx),
+                                  minimumSize: const Size.fromHeight(36),
                                   padding: EdgeInsets.zero),
                               child: const Text('Cancelar',
                                   style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w600)))),
                       const SizedBox(width: 8),
                       Expanded(
@@ -1254,20 +1592,24 @@ class _ProfileTabState extends State<ProfileTab> {
                                   isSaving || !isValid ? null : savePhone,
                               style: ElevatedButton.styleFrom(
                                   backgroundColor: primary,
-                                  foregroundColor: Colors.white,
+                                  foregroundColor: ThemeService.onColor(primary),
                                   disabledBackgroundColor:
-                                      primary.withValues(alpha: 0.4),
-                                  minimumSize: const Size.fromHeight(34),
+                                      primary.withValues(alpha: 0.36),
+                                  disabledForegroundColor:
+                                      ThemeService.onColor(primary)
+                                          .withValues(alpha: 0.72),
+                                  minimumSize: const Size.fromHeight(36),
                                   padding: EdgeInsets.zero),
                               child: isSaving
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 14,
                                       height: 14,
                                       child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white))
+                                          strokeWidth: 2,
+                                          color: ThemeService.onColor(primary)))
                                   : const Text('Guardar',
                                       style: TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w700)))),
                     ]),
                   ],
@@ -1335,8 +1677,8 @@ class _ProfileTabState extends State<ProfileTab> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(choice.$2, style: TextStyle(color: text)),
                     trailing: user.gender == choice.$1
-                        ? const Icon(Icons.check_circle,
-                            color: Color(0xFF0E7775))
+                        ? Icon(Icons.check_circle,
+                            color: ThemeService.primaryColor(ctx))
                         : null,
                     onTap: () async {
                       Navigator.of(ctx).pop();
@@ -1409,14 +1751,15 @@ class _ProfileTabState extends State<ProfileTab> {
       try {
         final newRemoteUrl = await UsersService.uploadPhotoBase64(base64Image,
             updateStorage: false);
-        if (newRemoteUrl.isNotEmpty && mounted) {
-          // Pre-calentar la imagen remota en memoria para que no haya parpadeo negro ni descarga pendiente
-          try {
-            final provider = appCachedImageProvider(newRemoteUrl);
-            if (provider != null) {
-              await precacheImage(provider, context);
-            }
-          } catch (_) {}
+        if (newRemoteUrl.isNotEmpty) {
+          if (mounted) {
+            try {
+              final provider = appCachedImageProvider(newRemoteUrl);
+              if (provider != null) {
+                await precacheImage(provider, context);
+              }
+            } catch (_) {}
+          }
           final userNow = StorageService.currentUser;
           if (userNow != null) {
             await StorageService.updateCurrentUser(
@@ -1906,7 +2249,10 @@ class _ProfileTabState extends State<ProfileTab> {
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryColor,
-                  foregroundColor: Colors.white,
+                  foregroundColor: ThemeService.onColor(primaryColor),
+                  disabledBackgroundColor: primaryColor.withValues(alpha: 0.36),
+                  disabledForegroundColor:
+                      ThemeService.onColor(primaryColor).withValues(alpha: 0.72),
                   shape: const StadiumBorder(),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
@@ -2390,7 +2736,10 @@ class _ProfileTabState extends State<ProfileTab> {
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryColor,
-                  foregroundColor: Colors.white,
+                  foregroundColor: ThemeService.onColor(primaryColor),
+                  disabledBackgroundColor: primaryColor.withValues(alpha: 0.36),
+                  disabledForegroundColor:
+                      ThemeService.onColor(primaryColor).withValues(alpha: 0.72),
                   shape: const StadiumBorder(),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
@@ -2766,10 +3115,11 @@ class _ProfileTabState extends State<ProfileTab> {
                                               width: 2.5,
                                             ),
                                           ),
-                                          child: const Icon(
+                                          child: Icon(
                                               Icons.camera_alt_rounded,
                                               size: 14,
-                                              color: Colors.white),
+                                              color: ThemeService.onPrimaryColor(
+                                                  context)),
                                         ),
                                       ),
                                     ),
@@ -2931,7 +3281,14 @@ class _ProfileTabState extends State<ProfileTab> {
           context,
           Icons.apartment_rounded,
           'Oficina',
-          '$_selectedOfficeLocation · $_selectedOfficeModality',
+          _selectedOfficeLocation.isNotEmpty &&
+                  _selectedOfficeModality.isNotEmpty
+              ? '$_selectedOfficeLocation · $_selectedOfficeModality'
+              : _selectedOfficeLocation.isNotEmpty
+                  ? _selectedOfficeLocation
+                  : _selectedOfficeModality.isNotEmpty
+                      ? _selectedOfficeModality
+                      : 'Seleccionar oficina',
           () => _showEditOfficeLocationDialog(user),
           primary,
           muted),
@@ -3061,7 +3418,10 @@ class _ProfileTabState extends State<ProfileTab> {
                       message: 'Tema oscuro',
                       child: InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () => ThemeService.setThemeMode(ThemeMode.dark),
+                        onTap: () {
+                          ThemeService.setThemeMode(ThemeMode.dark);
+                          unawaited(_syncThemePreferenceToBackend());
+                        },
                         child: Container(
                           width: 44,
                           height: 44,
@@ -3101,7 +3461,10 @@ class _ProfileTabState extends State<ProfileTab> {
                   final chosen = item == selected;
                   return InkWell(
                     customBorder: const CircleBorder(),
-                    onTap: () => ThemeService.setAccentColor(item),
+                    onTap: () {
+                      ThemeService.setAccentColor(item);
+                      unawaited(_syncThemePreferenceToBackend());
+                    },
                     child: Container(
                       width: 44,
                       height: 44,

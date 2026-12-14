@@ -512,7 +512,7 @@ class _ModernTimePickerDialogState extends State<ModernTimePickerDialog> {
                         onPressed: () => Navigator.of(context).pop(_selectedTime),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primary,
-                          foregroundColor: Colors.white,
+                          foregroundColor: ThemeService.onColor(primary),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           elevation: 0,
