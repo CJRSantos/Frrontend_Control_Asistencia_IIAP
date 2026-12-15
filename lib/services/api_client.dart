@@ -63,12 +63,16 @@ class ApiClient {
     throw ApiException(errorMessage, response.statusCode);
   }
 
-  static Future<dynamic> get(String url, {bool requiresAuth = true}) async {
+  static Future<dynamic> get(
+    String url, {
+    bool requiresAuth = true,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     try {
       final headers = await _headers(requiresAuth: requiresAuth);
       final response = await _client
           .get(Uri.parse(url), headers: headers)
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout);
 
       // Si el token expiró, re-autenticar de fondo silenciosamente y reintentar 1 vez
       if (response.statusCode == 401 && requiresAuth) {
@@ -77,7 +81,7 @@ class ApiClient {
           final retryHeaders = await _headers(requiresAuth: requiresAuth);
           final retryResponse = await _client
               .get(Uri.parse(url), headers: retryHeaders)
-              .timeout(const Duration(seconds: 15));
+              .timeout(timeout);
           return _processResponse(retryResponse);
         }
       }

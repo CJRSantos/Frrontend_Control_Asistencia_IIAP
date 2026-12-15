@@ -19,6 +19,8 @@ class NotificationService {
 
   static bool _isInitialized = false;
   static Future<void> _attendanceReminderOperations = Future<void>.value();
+  static int _attendanceScheduleGeneration = 0;
+  static final Set<int> _pendingSkipTodayIds = <int>{};
   static List<Object>? _appliedAttendanceSettings;
   static final Map<String, Future<void>> _eventReminderOperations = {};
   static final Set<String> _cancelledEventReminderIds = <String>{};
@@ -48,7 +50,10 @@ class NotificationService {
 
   static Future<void> previewTone(String tone) async {
     try {
-      await _audioPlayer.stop();
+      final state = _audioPlayer.state;
+      if (state == PlayerState.playing || state == PlayerState.paused) {
+        await _audioPlayer.stop();
+      }
       if (tone == 'silencio') return;
       final soundPath = getAssetSoundPath(tone);
       await _audioPlayer.play(AssetSource(soundPath));
@@ -59,7 +64,10 @@ class NotificationService {
 
   static Future<void> stopAudioPreview() async {
     try {
-      await _audioPlayer.stop();
+      final state = _audioPlayer.state;
+      if (state == PlayerState.playing || state == PlayerState.paused) {
+        await _audioPlayer.stop();
+      }
     } catch (_) {}
   }
 
@@ -174,6 +182,48 @@ class NotificationService {
       }
     }
     if (changed) await _saveInbox(entries);
+  }
+
+  static Future<void> _batchUpdateScheduledAttendanceInbox({
+    required Set<int> cancelledIds,
+    required List<Map<String, dynamic>> newScheduledRecords,
+  }) async {
+    final entries = await getInbox();
+    final now = DateTime.now();
+    for (final entry in entries) {
+      final date = DateTime.tryParse('${entry['date']}');
+      if (entry['scheduled'] == true &&
+          cancelledIds.contains(entry['id']) &&
+          date != null &&
+          date.isAfter(now) &&
+          entry['cancelled'] != true) {
+        entry['cancelled'] = true;
+      }
+    }
+
+    for (final item in newScheduledRecords) {
+      final key = item['key'] as String;
+      final existingIndex = entries.indexWhere((entry) => entry['key'] == key);
+      final previous = existingIndex == -1 ? null : entries[existingIndex];
+      final record = <String, dynamic>{
+        ...item,
+        'read': previous?['read'] == true,
+        'scheduled': true,
+        'cancelled': false,
+      };
+      if (existingIndex == -1) {
+        entries.add(record);
+      } else {
+        entries[existingIndex] = record;
+      }
+    }
+
+    final cutoff = now.subtract(const Duration(days: 180));
+    entries.removeWhere((entry) {
+      final entryDate = DateTime.tryParse('${entry['date']}');
+      return entryDate != null && entryDate.isBefore(cutoff);
+    });
+    await _saveInbox(entries);
   }
 
   /// Alterna el modo silencio de notificaciones. Devuelve true si quedó silenciado.
@@ -386,13 +436,15 @@ class NotificationService {
   }
 
   /// Cancela una notificación programada específica
-  static Future<void> cancel(int id) async {
+  static Future<void> cancel(int id, {bool updateInbox = true}) async {
     try {
       if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
         await _notificationsPlugin.cancel(id);
       }
     } catch (_) {}
-    await _markScheduledEntriesCancelled(id);
+    if (updateInbox) {
+      await _markScheduledEntriesCancelled(id);
+    }
   }
 
   /// Cancela todas las notificaciones programadas
@@ -417,10 +469,13 @@ class NotificationService {
     return next;
   }
 
-  static Future<void> _cancelAttendanceAlarm(int baseId) async {
-    await cancel(baseId); // Cancela la alarma diaria de versiones anteriores.
+  static Future<void> _cancelAttendanceAlarm(
+    int baseId, {
+    bool updateInbox = true,
+  }) async {
+    await cancel(baseId, updateInbox: updateInbox); // Cancela la alarma diaria de versiones anteriores.
     for (var day = DateTime.monday; day <= DateTime.friday; day++) {
-      await cancel(_weekdayNotificationId(baseId, day));
+      await cancel(_weekdayNotificationId(baseId, day), updateInbox: updateInbox);
     }
   }
 
@@ -459,6 +514,7 @@ class NotificationService {
     required int hour,
     required int minute,
     bool skipToday = false,
+    List<Map<String, dynamic>>? pendingInboxEntries,
   }) async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return true;
 
@@ -498,14 +554,26 @@ class NotificationService {
             matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
           );
         }
-        await _recordInboxEntry(
-          id: notificationId,
-          title: title,
-          body: body,
-          scheduledAt: scheduledTime,
-        );
+        if (pendingInboxEntries != null) {
+          pendingInboxEntries.add(<String, dynamic>{
+            'key': '$notificationId-${scheduledTime.millisecondsSinceEpoch}',
+            'id': notificationId,
+            'title': title,
+            'body': body,
+            'date': scheduledTime.toIso8601String(),
+          });
+        } else {
+          await _recordInboxEntry(
+            id: notificationId,
+            title: title,
+            body: body,
+            scheduledAt: scheduledTime,
+          );
+        }
       }
-      debugPrint('Recordatorios de asistencia programados de lunes a viernes para id=$id a las $hour:$minute');
+      final hh = hour.toString().padLeft(2, '0');
+      final mm = minute.toString().padLeft(2, '0');
+      debugPrint('Recordatorios de asistencia programados de lunes a viernes para id=$id a las $hh:$mm');
       return true;
     } catch (e) {
       debugPrint('Error programando recordatorio semanal id=$id: $e');
@@ -514,13 +582,19 @@ class NotificationService {
   }
 
   /// Programa las alertas de asistencia institucional de lunes a viernes.
+  /// Si llegan múltiples cambios seguidos (p. ej. al probar tonos), colapsa las solicitudes
+  /// intermedias y ejecuta una sola reprogramación con la configuración más reciente.
   static Future<void> scheduleAllAttendanceReminders({
     Set<int> skipTodayIds = const <int>{},
   }) {
-    final skippedIds = Set<int>.of(skipTodayIds);
-    return _enqueueAttendanceReminderOperation(
-      () => _scheduleAllAttendanceReminders(skippedIds),
-    );
+    _pendingSkipTodayIds.addAll(skipTodayIds);
+    final targetGeneration = ++_attendanceScheduleGeneration;
+    return _enqueueAttendanceReminderOperation(() async {
+      if (targetGeneration != _attendanceScheduleGeneration) return;
+      final skippedIds = Set<int>.of(_pendingSkipTodayIds);
+      _pendingSkipTodayIds.clear();
+      await _scheduleAllAttendanceReminders(skippedIds);
+    });
   }
 
   static Future<void> _scheduleAllAttendanceReminders(
@@ -588,9 +662,15 @@ class NotificationService {
     if (listEquals(_appliedAttendanceSettings, settings)) return;
 
     _appliedAttendanceSettings = null;
+    final cancelledIds = <int>{};
     for (final id in reminderIds) {
-      await _cancelAttendanceAlarm(id);
+      cancelledIds.add(id);
+      for (var day = DateTime.monday; day <= DateTime.friday; day++) {
+        cancelledIds.add(_weekdayNotificationId(id, day));
+      }
+      await _cancelAttendanceAlarm(id, updateInbox: false);
     }
+    final pendingInboxEntries = <Map<String, dynamic>>[];
     var success = true;
 
     // 1. Entrada Mañana
@@ -602,6 +682,7 @@ class NotificationService {
         hour: mInH,
         minute: mInM,
         skipToday: skippedToday.contains(ID_MORNING_ENTRY),
+        pendingInboxEntries: pendingInboxEntries,
       ) && success;
     }
 
@@ -614,6 +695,7 @@ class NotificationService {
         hour: mOutH,
         minute: mOutM,
         skipToday: skippedToday.contains(ID_MORNING_EXIT),
+        pendingInboxEntries: pendingInboxEntries,
       ) && success;
     }
 
@@ -626,6 +708,7 @@ class NotificationService {
         hour: aInH,
         minute: aInM,
         skipToday: skippedToday.contains(ID_AFTERNOON_ENTRY),
+        pendingInboxEntries: pendingInboxEntries,
       ) && success;
     }
 
@@ -638,8 +721,14 @@ class NotificationService {
         hour: aOutH,
         minute: aOutM,
         skipToday: skippedToday.contains(ID_AFTERNOON_EXIT),
+        pendingInboxEntries: pendingInboxEntries,
       ) && success;
     }
+
+    await _batchUpdateScheduledAttendanceInbox(
+      cancelledIds: cancelledIds,
+      newScheduledRecords: pendingInboxEntries,
+    );
     if (success) _appliedAttendanceSettings = settings;
   }
 

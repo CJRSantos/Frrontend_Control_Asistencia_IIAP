@@ -161,8 +161,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       EventService.startLiveSync();
       _startSyncTimer();
       _syncProfile();
-      _validateSessionInBackground();
-      NotificationService.checkAndTriggerCheckoutReminder();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       EventService.stopLiveSync();
       _syncTimer?.cancel();
@@ -182,7 +180,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _isSyncing = true;
     try {
       NotificationService.checkAndTriggerCheckoutReminder();
-      EventService.getEvents();
       EventService.syncPendingEventData();
       final oldUser = StorageService.currentUser;
       final newUser = await AuthService.getProfile();

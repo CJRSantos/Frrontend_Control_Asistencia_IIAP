@@ -3631,6 +3631,8 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
   int _cacheBytes = 0;
   bool _isCalculatingCache = true;
   bool _isClearingCache = false;
+  Timer? _alertRescheduleTimer;
+  bool _hasPendingAlertReschedule = false;
 
   @override
   void initState() {
@@ -3653,6 +3655,11 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
 
   @override
   void dispose() {
+    _alertRescheduleTimer?.cancel();
+    if (_hasPendingAlertReschedule) {
+      _hasPendingAlertReschedule = false;
+      unawaited(_applyScheduledNotificationPreferences());
+    }
     NotificationService.isMutedNotifier.removeListener(_syncNotificationSwitch);
     NotificationService.stopAudioPreview();
     super.dispose();
@@ -3685,6 +3692,26 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
     return option['title'] as String;
   }
 
+  void _scheduleDebouncedAlertReschedule() {
+    _hasPendingAlertReschedule = true;
+    _alertRescheduleTimer?.cancel();
+    _alertRescheduleTimer = Timer(const Duration(milliseconds: 600), () {
+      _hasPendingAlertReschedule = false;
+      unawaited(_applyScheduledNotificationPreferences());
+    });
+  }
+
+  Future<void> _applyScheduledNotificationPreferences() async {
+    if (!_notificationsEnabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    await NotificationService.scheduleAllAttendanceReminders();
+    await NotificationService.syncEventSettings(
+      eventsEnabled: prefs.getBool('notif_events') ?? true,
+      closeEnabled: prefs.getBool('notif_event_close') ?? true,
+      events: EventService.eventsNotifier.value,
+    );
+  }
+
   Future<void> _setAlertTone(String tone) async {
     setState(() => _selectedAlertTone = tone);
     final prefs = await SharedPreferences.getInstance();
@@ -3698,12 +3725,7 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
     }
 
     if (_notificationsEnabled) {
-      await NotificationService.scheduleAllAttendanceReminders();
-      await NotificationService.syncEventSettings(
-        eventsEnabled: prefs.getBool('notif_events') ?? true,
-        closeEnabled: prefs.getBool('notif_event_close') ?? true,
-        events: EventService.eventsNotifier.value,
-      );
+      _scheduleDebouncedAlertReschedule();
     }
   }
 
@@ -3715,12 +3737,7 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
 
     if (enabled) HapticFeedback.selectionClick();
     if (_notificationsEnabled) {
-      await NotificationService.scheduleAllAttendanceReminders();
-      await NotificationService.syncEventSettings(
-        eventsEnabled: prefs.getBool('notif_events') ?? true,
-        closeEnabled: prefs.getBool('notif_event_close') ?? true,
-        events: EventService.eventsNotifier.value,
-      );
+      _scheduleDebouncedAlertReschedule();
     }
   }
 

@@ -30,10 +30,11 @@ class EventService {
   static Timer? _liveSyncTimer;
   static Future<List<EventModel>>? _eventsRefresh;
   static DateTime? _nextLiveRetry;
+  static bool _eventRemindersSyncedOnce = false;
   static final Set<String> _deletedEventIds = <String>{};
 
-  /// Inicia la sincronización continua en tiempo real (cada 10 segundos)
-  static void startLiveSync({Duration interval = const Duration(seconds: 10)}) {
+  /// Inicia la sincronización continua en segundo plano (cada 30 segundos)
+  static void startLiveSync({Duration interval = const Duration(seconds: 30)}) {
     _liveSyncTimer?.cancel();
     void refresh() {
       final retryAt = _nextLiveRetry;
@@ -62,7 +63,16 @@ class EventService {
 
   /// Inicializa los eventos desde el almacenamiento local (offline-first) y sincroniza en segundo plano
   static Future<List<EventModel>> getEvents({bool forceRefresh = false}) {
-    if (forceRefresh) return _fetchEvents(forceRefresh: true);
+    if (forceRefresh) {
+      _nextLiveRetry = null;
+      return _eventsRefresh ??= _fetchEvents(forceRefresh: true).whenComplete(() {
+        _eventsRefresh = null;
+      });
+    }
+    final retryAt = _nextLiveRetry;
+    if (retryAt != null && DateTime.now().isBefore(retryAt) && eventsNotifier.value.isNotEmpty) {
+      return Future<List<EventModel>>.value(eventsNotifier.value);
+    }
     return _eventsRefresh ??= _fetchEvents().whenComplete(() {
       _eventsRefresh = null;
     });
@@ -84,7 +94,10 @@ class EventService {
 
     // 2. Consulta y sincronización en segundo plano con el backend
     try {
-      final response = await ApiClient.get(ApiConfig.eventsAll);
+      final response = await ApiClient.get(
+        ApiConfig.eventsAll,
+        timeout: const Duration(seconds: 25),
+      );
       _nextLiveRetry = null;
       List<dynamic>? rawList;
       if (response is List) {
@@ -169,20 +182,23 @@ class EventService {
         // Detección y notificación automática de eventos creados por otros roles
         _checkAndNotifyNewEvents(merged);
 
-        // Programar recordatorios offline en el SO solo cuando la lista cambia
-        final now = DateTime.now();
-        for (final evt in list) {
-          if (evt.status == EventStatus.CANCELLED ||
-              evt.status == EventStatus.COMPLETED) {
-            await NotificationService.cancelEventReminders(evt.id);
-          } else if (evt.startDate.isAfter(now) || evt.endDate.isAfter(now)) {
-            NotificationService.scheduleEventReminders(
-              eventId: evt.id,
-              title: evt.title,
-              location: evt.location,
-              startDate: evt.startDate,
-              endDate: evt.endDate,
-            );
+        // Programar recordatorios offline en el SO solo cuando la lista cambia (o en la primera sincronización)
+        if (hasChanges || !_eventRemindersSyncedOnce) {
+          _eventRemindersSyncedOnce = true;
+          final now = DateTime.now();
+          for (final evt in list) {
+            if (evt.status == EventStatus.CANCELLED ||
+                evt.status == EventStatus.COMPLETED) {
+              await NotificationService.cancelEventReminders(evt.id);
+            } else if (evt.startDate.isAfter(now) || evt.endDate.isAfter(now)) {
+              NotificationService.scheduleEventReminders(
+                eventId: evt.id,
+                title: evt.title,
+                location: evt.location,
+                startDate: evt.startDate,
+                endDate: evt.endDate,
+              );
+            }
           }
         }
 
