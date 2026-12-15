@@ -24,7 +24,9 @@ class DashboardUserHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final role = subtitle ??
-        (user.office.isNotEmpty ? user.office : 'Supervisor de Turno');
+        (user.role == UserRole.ADMIN_EVENTO
+            ? 'Admin Evento'
+            : user.office.isNotEmpty ? user.office : 'Supervisor de Turno');
 
     return Row(
       children: [

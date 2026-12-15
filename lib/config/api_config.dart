@@ -143,7 +143,6 @@ class ApiConfig {
   static String get eventsAll => '$baseUrl/events';
   static String eventById(String id) => '$baseUrl/events/$id';
   static String eventRegisterAttendance(String id) => '$baseUrl/events/$id/attendance';
-  static String eventGenerateQr(String id) => '$baseUrl/events/$id/qr';
   static String eventAttendees(String id) => '$baseUrl/events/$id/attendees';
   static String eventDeleteAttendee(String eventId, String attendeeId) => '$baseUrl/events/$eventId/attendees/$attendeeId';
   static String eventManagers(String id) => '$baseUrl/events/$id/managers';

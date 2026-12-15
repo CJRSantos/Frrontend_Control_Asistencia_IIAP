@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -163,7 +164,7 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
     if (highlight) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Row(
             children: [
               const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
@@ -756,7 +757,7 @@ class _EventQrDisplayScreenState extends State<EventQrDisplayScreen> {
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: _currentQrData));
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
+                              AppSnackBar(
                                 content: Text(
                                   _selectedMode == EventQrMode.registered
                                       ? 'Código de evento copiado al portapapeles'

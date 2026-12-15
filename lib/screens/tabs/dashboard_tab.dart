@@ -380,7 +380,7 @@ class _DashboardTabState extends State<DashboardTab> {
                       },
                       icon: const Icon(Icons.screen_share_rounded, size: 18),
                       label: const Text(
-                        'Emitir QR Kiosko de Asistencia UO',
+                        'Emitir QR Kiosko de Asistencia',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -1002,8 +1002,7 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   // ===========================================================================
-  // 1. DASHBOARD DEL GESTOR DE EVENTOS / UO
-  // ===========================================================================
+  // 1. DASHBOARD DEL GESTOR DE EVENTOS  // ===========================================================================
 
   Widget _buildGestorEventoDashboard(
     BuildContext context,
@@ -1022,7 +1021,7 @@ class _DashboardTabState extends State<DashboardTab> {
     final nameParts = user.fullName.trim().split(RegExp(r'\s+'));
     final firstName = nameParts.isNotEmpty ? nameParts.first : 'Jordan';
 
-    const uoTitle = 'IIAP, Sede Central, Iquitos';
+    const officeTitle = 'IIAP, Sede Central, Iquitos';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1150,7 +1149,7 @@ class _DashboardTabState extends State<DashboardTab> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          uoTitle,
+                          officeTitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -1340,7 +1339,7 @@ class _DashboardTabState extends State<DashboardTab> {
                                           Icon(Icons.groups_rounded, size: 11, color: Color(0xFF10B981)),
                                           SizedBox(width: 4),
                                           Text(
-                                            'REUNIÓN UO',
+                                            'REUNIÓN',
                                             style: TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.bold,

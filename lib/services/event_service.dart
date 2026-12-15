@@ -302,9 +302,9 @@ class EventService {
     String? customType,
   }) async {
     final currentUser = StorageService.currentUser;
-    if (currentUser == null || !currentUser.canManageAttendanceQr) {
+    if (currentUser == null || !currentUser.canManageEvents) {
       throw ApiException(
-          'Solo los Administradores y Supervisores pueden crear eventos.', 403);
+          'Tu rol no tiene permiso para crear eventos.', 403);
     }
 
     final newId =
@@ -510,9 +510,9 @@ class EventService {
   /// Elimina o cancela un evento
   static Future<void> deleteEvent(String eventId) async {
     final currentUser = StorageService.currentUser;
-    if (currentUser == null || !currentUser.canManageAttendanceQr) {
+    if (currentUser?.canManageEvents != true) {
       throw ApiException(
-          'Solo Administradores y Supervisores pueden eliminar eventos.', 403);
+          'Tu rol no tiene permiso para eliminar eventos.', 403);
     }
 
     final cleanId = eventId.trim();
@@ -646,9 +646,9 @@ class EventService {
     required String attendeeId,
   }) async {
     final currentUser = StorageService.currentUser;
-    if (currentUser == null || !currentUser.canManageAttendanceQr) {
+    if (currentUser?.canManageEvents != true) {
       throw ApiException(
-          'Solo Administradores y Supervisores pueden eliminar participantes.',
+          'Tu rol no tiene permiso para eliminar participantes.',
           403);
     }
 
@@ -737,9 +737,9 @@ class EventService {
     String? shift,
   }) async {
     final currentUser = StorageService.currentUser;
-    if (currentUser == null || !currentUser.canManageAttendanceQr) {
+    if (currentUser?.canManageEvents != true) {
       throw ApiException(
-          'Solo Administradores y Supervisores pueden registrar participantes manualmente.',
+          'Tu rol no tiene permiso para registrar participantes manualmente.',
           403);
     }
 
@@ -849,6 +849,9 @@ class EventService {
     final currentUser = StorageService.currentUser;
     if (currentUser == null) {
       throw ApiException('Debes iniciar sesión para marcar asistencia.', 401);
+    }
+    if (!currentUser.canConfirmEventAttendance) {
+      throw ApiException('El Admin Evento no registra asistencia propia al evento.', 403);
     }
 
     final safeEmail = (currentUser.email.isNotEmpty &&

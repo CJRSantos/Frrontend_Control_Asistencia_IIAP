@@ -1,3 +1,4 @@
+import '../widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/theme_service.dart';
@@ -50,7 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Row(
             children: [
               const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
@@ -78,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Row(
             children: [
               const Icon(Icons.error_outline, color: Colors.white, size: 20),
@@ -99,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text('Error inesperado: '),
           backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -117,7 +118,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (user == null) return; // Cancelado
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Row(
             children: [
               const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
@@ -143,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Row(
             children: [
               const Icon(Icons.error_outline, color: Colors.white, size: 20),
@@ -163,7 +164,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ? 'Error al inicializar el servicio de Google. Intente nuevamente o ingrese con correo/DNI.'
           : 'Error al conectar con Google: $e';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Row(
             children: [
               const Icon(Icons.info_outline_rounded, color: Colors.white, size: 20),
@@ -198,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
         if (_lastBackPressTime == null || now.difference(_lastBackPressTime!) > const Duration(seconds: 2)) {
           _lastBackPressTime = now;
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            const AppSnackBar(
               content: Text('Presiona atrás nuevamente para salir de la app'),
               duration: Duration(seconds: 2),
               behavior: SnackBarBehavior.floating,

@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -149,7 +150,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
     if (_allRecords.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        const AppSnackBar(
           content: Text('No hay registros de asistencias para exportar.'),
           backgroundColor: Colors.orange,
         ),
@@ -159,7 +160,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
     setState(() => _isGeneratingPdf = true);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      const AppSnackBar(
         content: Text('Generando Reporte Oficial PDF del IIAP...'),
         duration: Duration(seconds: 2),
       ),
@@ -174,7 +175,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text('Error al generar PDF: $e'),
             backgroundColor: Colors.red,
           ),
@@ -230,7 +231,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     };
     if (records.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No hay asistencias para el alcance seleccionado.')),
+        const AppSnackBar(content: Text('No hay asistencias para el alcance seleccionado.')),
       );
       return;
     }
@@ -251,7 +252,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al generar PDF: $error'), backgroundColor: Colors.red),
+          AppSnackBar(content: Text('Error al generar PDF: $error'), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -263,7 +264,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     if (!mounted || fileName == null) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(content: Text('PDF guardado: $fileName')));
+    messenger.showSnackBar(AppSnackBar(content: Text('PDF guardado: $fileName')));
   }
 
   Future<void> _showManualAttendanceDialog() async {
@@ -748,7 +749,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                       final nav = Navigator.of(ctx);
                                       if (!RegExp(r'^\d{8}$').hasMatch(dni)) {
                                         scaffoldMessenger.showSnackBar(
-                                          const SnackBar(
+                                          const AppSnackBar(
                                               content: Text(
                                                   'El DNI debe tener 8 dígitos numéricos.')),
                                         );
@@ -766,7 +767,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                         );
                                         nav.pop();
                                         scaffoldMessenger.showSnackBar(
-                                          SnackBar(
+                                          AppSnackBar(
                                             content: Text(
                                                 res['message']?.toString() ??
                                                     'Asistencia registrada con éxito.'),
@@ -781,7 +782,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                         setDialogState(
                                             () => isSubmitting = false);
                                         scaffoldMessenger.showSnackBar(
-                                          SnackBar(
+                                          AppSnackBar(
                                             content: Text('Error: $e'),
                                             backgroundColor: Colors.red,
                                           ),
@@ -1499,7 +1500,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                               !enableCheckOut) {
                                             ScaffoldMessenger.of(context)
                                                 .showSnackBar(
-                                              const SnackBar(
+                                              const AppSnackBar(
                                                   content: Text(
                                                       'Debes habilitar al menos la Entrada o la Salida.')),
                                             );
@@ -1531,7 +1532,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                             );
                                             nav.pop();
                                             scaffoldMessenger.showSnackBar(
-                                              SnackBar(
+                                              AppSnackBar(
                                                 backgroundColor: Colors.green,
                                                 content: Text(res['message']
                                                         ?.toString() ??
@@ -1546,7 +1547,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                             setDialogState(
                                                 () => isSubmitting = false);
                                             scaffoldMessenger.showSnackBar(
-                                              SnackBar(
+                                              AppSnackBar(
                                                 backgroundColor: Colors.red,
                                                 content: Text(
                                                     'Error al corregir horarios: $e'),
@@ -1635,7 +1636,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                             }
                                             nav.pop();
                                             scaffoldMessenger.showSnackBar(
-                                              const SnackBar(
+                                              const AppSnackBar(
                                                 backgroundColor: Colors.green,
                                                 content: Text(
                                                     'Registro de asistencia eliminado exitosamente.'),
@@ -1649,7 +1650,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                                             setDialogState(
                                                 () => isSubmitting = false);
                                             scaffoldMessenger.showSnackBar(
-                                              SnackBar(
+                                              AppSnackBar(
                                                 backgroundColor: Colors.red,
                                                 content: Text(
                                                     'Error al eliminar registro: $e'),

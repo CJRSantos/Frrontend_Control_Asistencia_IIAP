@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import '../../widgets/event_image_widget.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/event_model.dart';
+import '../../models/user_model.dart';
 import '../../services/event_service.dart';
 import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
@@ -43,6 +45,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       'favorite_events_${StorageService.currentUser?.id ?? 'guest'}';
 
   Future<void> _loadFavoriteStatus() async {
+    if (StorageService.currentUser?.role != UserRole.USER) return;
     final prefs = await SharedPreferences.getInstance();
     final savedIds = prefs.getStringList(_favoritesKey) ?? const <String>[];
     if (mounted) {
@@ -51,6 +54,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Future<void> _toggleFavorite() async {
+    if (StorageService.currentUser?.role != UserRole.USER) return;
     HapticFeedback.selectionClick();
     final prefs = await SharedPreferences.getInstance();
     final updated =
@@ -263,6 +267,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Future<void> _handleScanAttendance() async {
+    if (StorageService.currentUser?.canConfirmEventAttendance != true) return;
     final result = await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => QrScannerScreen(
@@ -314,14 +319,14 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         await EventService.deleteEvent(_currentEvent.id);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Evento eliminado')),
+            const AppSnackBar(content: Text('Evento eliminado')),
           );
           Navigator.of(context).pop(true);
         }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            AppSnackBar(
               content: Text('Error: $e'),
               backgroundColor: const Color(0xFFDC2626),
             ),
@@ -384,7 +389,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         if (mounted) {
           setState(() => _currentEvent = updated);
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            AppSnackBar(
               content: Text('Se eliminó a ${attendee.userName} del evento.'),
               backgroundColor: const Color(0xFF16A34A),
               behavior: SnackBarBehavior.floating,
@@ -394,7 +399,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            AppSnackBar(
               content: Text('Error al eliminar participante: $e'),
               backgroundColor: const Color(0xFFDC2626),
               behavior: SnackBarBehavior.floating,
@@ -408,6 +413,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Future<void> _handleManualRegisterAttendee() async {
+    if (_currentEvent.status == EventStatus.COMPLETED ||
+        _currentEvent.status == EventStatus.CANCELLED ||
+        !_currentEvent.endDate.isAfter(DateTime.now())) {
+      return;
+    }
     final updated =
         await ManualAttendeeModal.show(context, event: _currentEvent);
     if (mounted) {
@@ -783,7 +793,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 isAssignedManager);
         final isAlreadyRegistered = currentUser != null &&
             _currentEvent.isUserModelRegistered(currentUser);
-        final canScanAttendance = !isAlreadyRegistered;
+        final canConfirmAttendance =
+            currentUser?.canConfirmEventAttendance == true &&
+                !isAlreadyRegistered;
         final hasEventEnded =
             _currentEvent.status == EventStatus.CANCELLED ||
                 _currentEvent.status == EventStatus.COMPLETED ||
@@ -878,6 +890,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         ),
                         const SizedBox(width: 8),
                       ],
+                      if (currentUser?.role == UserRole.USER)
                       _HeaderCircleButton(
                         icon: _isFavorite
                             ? Icons.favorite_rounded
@@ -1180,7 +1193,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                           ),
                                         ),
                                         const Spacer(),
-                                        if (canManage)
+                                        if (canManage && !hasEventEnded)
                                           ElevatedButton.icon(
                                             style: ElevatedButton.styleFrom(
                                               backgroundColor:
@@ -1374,12 +1387,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             ),
           ),
 
-          // BOTÓN DE CONFIRMAR ASISTENCIA (SE OCULTA AUTOMÁTICAMENTE AL FINALIZAR EL EVENTO)
-          bottomNavigationBar: (canScanAttendance &&
-                  !isAlreadyRegistered &&
+          bottomNavigationBar: (canConfirmAttendance &&
                   !hasEventEnded &&
-                  _currentEvent.requiresAttendance &&
-                  _currentEvent.status != EventStatus.CANCELLED)
+                  _currentEvent.requiresAttendance)
               ? SafeArea(
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),

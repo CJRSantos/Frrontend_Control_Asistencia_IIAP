@@ -291,7 +291,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
 
           String? titleParam;
           String? locParam;
-          String? uoParam;
+          String? organizationalUnitParam;
           String? typeParam;
           DateTime? startParam;
           DateTime? endParam;
@@ -303,8 +303,8 @@ class _QrScannerScreenState extends State<QrScannerScreen>
             if (uri.queryParameters.containsKey('loc')) {
               locParam = uri.queryParameters['loc'];
             }
-            if (uri.queryParameters.containsKey('uo')) {
-              uoParam = uri.queryParameters['uo'];
+            if (uri.queryParameters.containsKey('organizational_unit')) {
+              organizationalUnitParam = uri.queryParameters['organizational_unit'];
             }
             if (uri.queryParameters.containsKey('type')) {
               typeParam = uri.queryParameters['type'];
@@ -331,9 +331,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
             final m = RegExp(r'loc=([^&]+)').firstMatch(cleanCode);
             if (m != null) locParam = Uri.decodeComponent(m.group(1)!);
           }
-          if (uoParam == null && cleanCode.contains('uo=')) {
-            final m = RegExp(r'uo=([^&]+)').firstMatch(cleanCode);
-            if (m != null) uoParam = Uri.decodeComponent(m.group(1)!);
+          if (organizationalUnitParam == null && cleanCode.contains('organizational_unit=')) {
+            final m = RegExp(r'organizational_unit=([^&]+)').firstMatch(cleanCode);
+            if (m != null) organizationalUnitParam = Uri.decodeComponent(m.group(1)!);
           }
           if (typeParam == null && cleanCode.contains('type=')) {
             final m = RegExp(r'type=([^&]+)').firstMatch(cleanCode);
@@ -346,7 +346,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
             shift: shiftParam,
             eventTitle: titleParam,
             eventLocation: locParam,
-            organizationalUnit: uoParam,
+            organizationalUnit: organizationalUnitParam,
             eventType: typeParam,
             startDate: startParam,
             endDate: endParam,

@@ -1,7 +1,8 @@
+import '../../widgets/app_snack_bar.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-
+import '../../widgets/dashboard_user_header.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/event_service.dart';
@@ -181,7 +182,7 @@ class _EventAdminEventsTabState extends State<EventAdminEventsTab> {
         ScaffoldMessenger.of(context)
           ..removeCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(content: Text('Evento "${result.title}" publicado.')),
+            AppSnackBar(content: Text('Evento "${result.title}" publicado.')),
           );
       }
     }
@@ -251,16 +252,11 @@ class _EventAdminEventsTabState extends State<EventAdminEventsTab> {
 
                     return Column(
                       children: [
-                        _buildHeader(
-                          context,
-                          surface: surface,
-                          border: border,
-                          accent: accent,
-                          onAccent: onAccent,
-                          titleColor: titleColor,
-                          mutedColor: mutedColor,
-                          canCreate: canCreate,
-                        ),
+                        if (currentUser != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                            child: DashboardUserHeader(user: currentUser),
+                          ),
                         Expanded(
                           child: RefreshIndicator(
                             onRefresh: () => _loadEvents(forceRefresh: true),
@@ -273,6 +269,15 @@ class _EventAdminEventsTabState extends State<EventAdminEventsTab> {
                                 padding:
                                     const EdgeInsets.fromLTRB(16, 14, 16, 28),
                                 children: [
+                                  if (canCreate)
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: FilledButton.icon(
+                                        onPressed: _openCreateEvent,
+                                        icon: const Icon(Icons.add_rounded),
+                                        label: const Text('Crear evento'),
+                                      ),
+                                    ),
                                   _buildSearchField(
                                     surface: surface,
                                     border: border,
@@ -347,88 +352,6 @@ class _EventAdminEventsTabState extends State<EventAdminEventsTab> {
     );
   }
 
-  Widget _buildHeader(
-    BuildContext context, {
-    required Color surface,
-    required Color border,
-    required Color accent,
-    required Color onAccent,
-    required Color titleColor,
-    required Color mutedColor,
-    required bool canCreate,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: surface,
-        border: Border(bottom: BorderSide(color: border)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: accent,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.event_note_rounded,
-              color: onAccent,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Eventos',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: titleColor,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
-                ),
-                Text(
-                  'Gestión del administrador',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: mutedColor,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (canCreate) ...[
-            const SizedBox(width: 8),
-            FilledButton.icon(
-              onPressed: _openCreateEvent,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text(
-                'Crear evento',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: onAccent,
-                elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                shape: const StadiumBorder(),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 
   Widget _buildSearchField({
     required Color surface,

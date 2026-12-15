@@ -16,11 +16,9 @@ enum UserRole {
       case 'ADMIN_IIAP':
         return UserRole.ADMIN;
       case 'ADMIN_EVENTO':
-      case 'ADMIN_UO':
       case 'ADMIN_E':
         return UserRole.ADMIN_EVENTO;
       case 'GESTOR_EVENTO':
-      case 'GESTOR_UO':
       case 'GESTOR_E':
         return UserRole.GESTOR_EVENTO;
       case 'SUPERVISOR':
@@ -40,9 +38,9 @@ enum UserRole {
       case UserRole.ADMIN:
         return 'Admin IIAP';
       case UserRole.ADMIN_EVENTO:
-        return 'Admin Evento / UO';
+        return 'Admin Evento';
       case UserRole.GESTOR_EVENTO:
-        return 'Gestor Evento / UO';
+        return 'Gestor Evento';
       case UserRole.SUPERVISOR:
         return 'Supervisor';
       case UserRole.USER:
@@ -103,9 +101,9 @@ class UserModel {
   bool get isAdminEvento => role == UserRole.ADMIN_EVENTO || isAdmin;
   bool get isGestorEvento => role == UserRole.GESTOR_EVENTO || isAdminEvento;
   bool get isSupervisor => role == UserRole.SUPERVISOR;
-  bool get canManageAttendanceQr =>
-      isAdmin || isSupervisor || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
+  bool get canManageAttendanceQr => isAdmin || isSupervisor;
   bool get canEditAttendance => isAdmin || isSupervisor;
+  bool get canConfirmEventAttendance => role != UserRole.ADMIN_EVENTO;
   bool get canManageEvents =>
       isAdmin || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
   /// Oficina asignada al usuario (vacía por defecto si no ha sido configurada)

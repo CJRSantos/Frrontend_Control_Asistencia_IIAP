@@ -21,7 +21,7 @@ class EventsListScreen extends StatefulWidget {
 }
 
 class _EventsListScreenState extends State<EventsListScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const List<String> _filterLabels = [
     'Todos',
     'Presencial',
@@ -34,6 +34,7 @@ class _EventsListScreenState extends State<EventsListScreen>
   ];
 
   late TabController _tabController;
+  late List<int> _filterIndices;
   final TextEditingController _searchController = TextEditingController();
   bool _isLoading = true;
   String _searchQuery = '';
@@ -42,19 +43,41 @@ class _EventsListScreenState extends State<EventsListScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: _filterLabels.length, vsync: this);
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _configureFilters();
+    StorageService.currentUserNotifier.addListener(_onUserChanged);
     _loadEvents();
     _loadFavorites();
   }
 
   @override
   void dispose() {
+    StorageService.currentUserNotifier.removeListener(_onUserChanged);
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  List<int> _availableFilters() => [
+    for (var index = 0; index < _filterLabels.length; index++)
+      if (index != 4 || StorageService.currentUser?.role == UserRole.USER) index,
+  ];
+
+  void _configureFilters() {
+    _filterIndices = _availableFilters();
+    _tabController = TabController(length: _filterIndices.length, vsync: this)
+      ..addListener(() {
+        if (mounted) setState(() {});
+      });
+  }
+
+  void _onUserChanged() {
+    if (_availableFilters().length != _filterIndices.length) {
+      setState(() {
+        _tabController.dispose();
+        _configureFilters();
+      });
+    }
+    _loadFavorites();
   }
 
   Future<void> _loadEvents() async {
@@ -69,6 +92,7 @@ class _EventsListScreenState extends State<EventsListScreen>
       'favorite_events_${StorageService.currentUser?.id ?? 'guest'}';
 
   Future<void> _loadFavorites() async {
+    if (StorageService.currentUser?.role != UserRole.USER) return;
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() => _favoriteEventIds =
@@ -76,6 +100,7 @@ class _EventsListScreenState extends State<EventsListScreen>
   }
 
   Future<void> _toggleFavorite(EventModel event) async {
+    if (StorageService.currentUser?.role != UserRole.USER) return;
     final updated = Set<String>.from(_favoriteEventIds);
     if (!updated.add(event.id)) updated.remove(event.id);
     setState(() => _favoriteEventIds = updated);
@@ -400,7 +425,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                   valueListenable: EventService.eventsNotifier,
                   builder: (context, allEvents, _) {
                     final currentEvents = _filterEvents(
-                        allEvents, _tabController.index, currentUser);
+                        allEvents, _filterIndices[_tabController.index], currentUser);
 
                     return Column(
                       children: [
@@ -503,7 +528,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
-                            itemCount: _filterLabels.length,
+                            itemCount: _filterIndices.length,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(width: 8),
                             itemBuilder: (context, index) {
@@ -533,7 +558,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                                     ),
                                   ),
                                   child: Text(
-                                    _filterLabels[index],
+                                    _filterLabels[_filterIndices[index]],
                                     style: TextStyle(
                                       color: selected
                                           ? (primaryColor.computeLuminance() >
@@ -568,13 +593,13 @@ class _EventsListScreenState extends State<EventsListScreen>
                               : TabBarView(
                                   controller: _tabController,
                                   children: List.generate(
-                                    _filterLabels.length,
+                                    _filterIndices.length,
                                     (index) => _buildEventList(
                                       context,
                                       _filterEvents(
-                                          allEvents, index, currentUser),
+                                          allEvents, _filterIndices[index], currentUser),
                                       currentUser,
-                                      index,
+                                      _filterIndices[index],
                                     ),
                                   ),
                                 ),
@@ -836,6 +861,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                         ],
                       ),
                     ),
+                    if (currentUser?.role == UserRole.USER)
                     Positioned(
                       top: 10,
                       right: 10,
@@ -919,6 +945,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                       ),
                     ),
                     const Spacer(),
+                    if (currentUser?.role == UserRole.USER)
                     InkWell(
                       customBorder: const CircleBorder(),
                       onTap: () => _toggleFavorite(event),

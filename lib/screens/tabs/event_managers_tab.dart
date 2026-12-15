@@ -1,4 +1,6 @@
+import '../../widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/dashboard_user_header.dart';
 
 import '../../models/user_model.dart';
 import '../../services/api_client.dart';
@@ -11,9 +13,7 @@ import '../../widgets/app_cached_avatar.dart';
 enum _ManagerFilter { all, managers, unassigned }
 
 class EventManagersTab extends StatefulWidget {
-  const EventManagersTab({super.key, required this.onBack});
-
-  final VoidCallback onBack;
+  const EventManagersTab({super.key});
 
   @override
   State<EventManagersTab> createState() => _EventManagersTabState();
@@ -182,7 +182,7 @@ class _EventManagersTabState extends State<EventManagersTab> {
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(AppSnackBar(content: Text(message)));
   }
 
   @override
@@ -206,6 +206,7 @@ class _EventManagersTabState extends State<EventManagersTab> {
       final searchable = [
         user.fullName,
         user.position ?? '',
+        user.officeLocation ?? '',
         user.email,
         user.documentNumber ?? '',
       ].join(' ').toLowerCase();
@@ -222,39 +223,6 @@ class _EventManagersTabState extends State<EventManagersTab> {
 
     return Scaffold(
       backgroundColor: ThemeService.scaffoldBg(context),
-      appBar: AppBar(
-        backgroundColor: ThemeService.scaffoldBg(context),
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Volver a Inicio',
-          onPressed: widget.onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: const Text(
-          'Asignar gestor',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
-        ),
-        actions: [
-          if (showHeaderCount)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 14),
-              child: Chip(
-                visualDensity: VisualDensity.compact,
-                side: BorderSide.none,
-                backgroundColor: colors.primaryContainer,
-                label: Text(
-                  managers == 1 ? '1 gestor' : '$managers gestores',
-                  style: TextStyle(
-                    color: colors.onPrimaryContainer,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
@@ -269,6 +237,16 @@ class _EventManagersTabState extends State<EventManagersTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (StorageService.currentUser case final user?)
+                      DashboardUserHeader(user: user),
+                    const SizedBox(height: 14),
+                    if (showHeaderCount)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Chip(
+                          label: Text(managers == 1 ? '1 gestor' : '$managers gestores'),
+                        ),
+                      ),
                     _card(
                       color: tint,
                       border: border,
@@ -435,7 +413,12 @@ class _EventManagersTabState extends State<EventManagersTab> {
     final manager = user.role == UserRole.GESTOR_EVENTO;
     final selected = _selectedId == user.id;
     final canSelect = !manager && !_saving && !_loading && _loadError == null;
-    final subtitle = user.office.isNotEmpty ? user.office : user.email;
+    final details = [
+      if (user.office.isNotEmpty) user.office,
+      if (user.officeLocation case final location? when location.isNotEmpty)
+        location,
+    ];
+    final subtitle = details.isEmpty ? user.email : details.join(' · ');
     return Semantics(
       selected: selected,
       child: InkWell(

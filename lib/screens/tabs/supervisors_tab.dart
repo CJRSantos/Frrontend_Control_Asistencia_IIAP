@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../utils/responsive.dart';
@@ -125,7 +126,7 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
       await UsersService.assignRole(targetUser.id, newRole);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text('Rol de ${targetUser.fullName} actualizado a ${newRole.displayName}.'),
           backgroundColor: ThemeService.primaryColor(context),
         ),
@@ -134,12 +135,12 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: const Color(0xFFEF4444)),
+        AppSnackBar(content: Text(e.message), backgroundColor: const Color(0xFFEF4444)),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al cambiar rol: $e'), backgroundColor: const Color(0xFFEF4444)),
+        AppSnackBar(content: Text('Error al cambiar rol: $e'), backgroundColor: const Color(0xFFEF4444)),
       );
     }
   }
@@ -838,7 +839,7 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
           }
           if (mounted) {
             messenger.showSnackBar(
-              SnackBar(
+              AppSnackBar(
                 content: Row(
                   children: [
                     const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),

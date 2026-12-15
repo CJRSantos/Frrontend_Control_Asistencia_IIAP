@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -101,6 +100,11 @@ class MyApp extends StatelessWidget {
                 : accent.lightScaffoldBg,
             cardColor: accent.lightCardBg,
             dividerColor: accent.lightCardBorder,
+            snackBarTheme: const SnackBarThemeData(
+              backgroundColor: Color(0xFF102027),
+              contentTextStyle: TextStyle(color: Colors.white),
+              actionTextColor: Colors.white,
+            ),
             colorScheme: ColorScheme.fromSeed(
               seedColor: accent.lightPrimary,
               primary: accent.lightPrimary,

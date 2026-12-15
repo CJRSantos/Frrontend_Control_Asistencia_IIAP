@@ -236,6 +236,27 @@ class ThemeService {
     return contrastWithWhite >= contrastWithDark ? lightInk : darkInk;
   }
 
+  static Color ensureContrast(Color foreground, Color background) {
+    final opaque = Color.alphaBlend(foreground, background);
+    final backdrop = background.computeLuminance();
+    double ratio(Color color) {
+      final luminance = color.computeLuminance();
+      return luminance >= backdrop
+          ? (luminance + 0.05) / (backdrop + 0.05)
+          : (backdrop + 0.05) / (luminance + 0.05);
+    }
+
+    if (ratio(opaque) >= 4.5) return opaque;
+    final target = ratio(Colors.black) >= ratio(Colors.white)
+        ? Colors.black
+        : Colors.white;
+    for (var step = 1; step < 10; step++) {
+      final candidate = Color.lerp(opaque, target, step / 10)!;
+      if (ratio(candidate) >= 4.5) return candidate;
+    }
+    return target;
+  }
+
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     final savedAccent = _prefs?.getString(_keyAccentColor);

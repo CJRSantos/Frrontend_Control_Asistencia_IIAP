@@ -114,8 +114,14 @@ class _AppToastWidgetState extends State<_AppToastWidget>
     final isDesktopOrTablet =
         Responsive.isTablet(context) || Responsive.isDesktop(context);
 
-    final bgCard = ThemeService.cardBg(context);
+    final colors = Theme.of(context).colorScheme;
+    final bgCard = colors.surface.withValues(alpha: 1);
     final borderColor = ThemeService.cardBorder(context);
+    final iconBackground = Color.alphaBlend(
+      widget.accentColor.withValues(alpha: 0.16),
+      bgCard,
+    );
+    final iconColor = ThemeService.ensureContrast(widget.accentColor, iconBackground);
 
     return SafeArea(
       child: Align(
@@ -165,8 +171,7 @@ class _AppToastWidgetState extends State<_AppToastWidget>
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: widget.accentColor
-                                      .withValues(alpha: 0.18),
+                                  color: iconBackground,
                                   shape: BoxShape.circle,
                                   border: Border.all(
                                     color: widget.accentColor
@@ -176,7 +181,7 @@ class _AppToastWidgetState extends State<_AppToastWidget>
                                 ),
                                 child: Icon(
                                   widget.icon,
-                                  color: widget.accentColor,
+                                  color: iconColor,
                                   size: 19,
                                 ),
                               ),
@@ -189,10 +194,10 @@ class _AppToastWidgetState extends State<_AppToastWidget>
                                 children: [
                                   Text(
                                     widget.title,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.white,
+                                      color: colors.onSurface,
                                       letterSpacing: -0.2,
                                     ),
                                   ),
@@ -201,12 +206,10 @@ class _AppToastWidgetState extends State<_AppToastWidget>
                                     const SizedBox(height: 2),
                                     Text(
                                       widget.subtitle!,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w500,
-                                        color: Color(0xFFCBD5E1),
+                                        color: colors.onSurface,
                                       ),
                                     ),
                                   ],

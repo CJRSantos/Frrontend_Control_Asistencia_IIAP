@@ -77,7 +77,6 @@ class EventAdminHome extends StatelessWidget {
           children: [
             DashboardUserHeader(
               user: user,
-              subtitle: 'Administrador de Eventos',
               onAvatarTap: onAvatarTap,
               isOnline: online,
               offlineLabel: hasNetwork ? 'Sin confirmar' : 'Sin conexión',

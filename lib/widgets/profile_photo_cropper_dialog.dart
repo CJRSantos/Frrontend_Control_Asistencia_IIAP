@@ -1,3 +1,4 @@
+import 'app_snack_bar.dart';
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -391,7 +392,7 @@ class _ProfilePhotoCropperDialogState extends State<ProfilePhotoCropperDialog> {
       if (!mounted) return;
       setState(() => _isProcessingCrop = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text('Error al recortar: $e'),
           backgroundColor: const Color(0xFFEF4444),
         ),

@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -584,17 +585,17 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
       });
     } on PlatformException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(
         content: Text('No se pudo compartir la imagen QR: ${error.message ?? 'error desconocido'}'),
       ));
     } on MissingPluginException {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(const AppSnackBar(
         content: Text('Compartir imagen QR no está disponible en esta plataforma.'),
       ));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(AppSnackBar(
         content: Text('No se pudo preparar la imagen QR: $error'),
       ));
     }

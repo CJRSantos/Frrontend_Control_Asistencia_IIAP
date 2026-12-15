@@ -90,7 +90,7 @@ class QuickActionsService {
           ),
         ]);
       } else if (canManage) {
-        // ROLES: SUPERVISOR, ADMIN, SUPERADMIN, GESTOR_EVENTO
+        // Roles habilitados para generar QR de asistencia laboral.
         items.addAll([
           const ShortcutItem(
             type: actionDisplayQr,
@@ -189,7 +189,7 @@ class QuickActionsService {
       if (user?.role == UserRole.ADMIN_EVENTO) {
         // Pestaña Gestores (índice 2 en Admin de Eventos)
         HomeScreen.currentTabNotifier.value = 2;
-      } else if (user != null && user.canManageAttendanceQr && (!user.isSupervisor || user.isAdmin)) {
+      } else if (user?.isAdmin == true || user?.role == UserRole.GESTOR_EVENTO) {
         // Pestaña Personal (índice 3 en Admin/Gestor)
         HomeScreen.currentTabNotifier.value = 3;
       } else {

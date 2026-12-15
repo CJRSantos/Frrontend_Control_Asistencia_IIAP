@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -222,7 +223,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(AppSnackBar(content: Text(text)));
   }
 
   @override

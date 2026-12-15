@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +21,7 @@ import '../../services/notification_service.dart';
 import '../../services/event_service.dart';
 import '../../services/api_client.dart';
 import '../../widgets/photo_viewer_dialog.dart';
+import '../../widgets/dashboard_user_header.dart';
 import '../../widgets/app_cached_avatar.dart';
 import '../wallpaper_screen.dart';
 import '../login_screen.dart';
@@ -211,7 +213,7 @@ class _ProfileTabState extends State<ProfileTab> {
             errStr.contains('documento')) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
+              AppSnackBar(
                 content: const Text(
                     'El número de documento ya está registrado por otro usuario.'),
                 backgroundColor: const Color(0xFFEF4444),
@@ -228,7 +230,7 @@ class _ProfileTabState extends State<ProfileTab> {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -251,7 +253,7 @@ class _ProfileTabState extends State<ProfileTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          AppSnackBar(
             content: Text('Error al actualizar $fieldName: $e'),
             backgroundColor: const Color(0xFFEF4444),
             behavior: SnackBarBehavior.floating,
@@ -950,7 +952,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                   }
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
+                                      AppSnackBar(
                                         content: const Text(
                                           'Oficina y modalidad guardadas correctamente.',
                                         ),
@@ -2112,7 +2114,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                       user.email);
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
+                                      AppSnackBar(
                                           content: Text(msg),
                                           backgroundColor: Colors.green),
                                     );
@@ -2120,7 +2122,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                 } catch (e) {
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
+                                      AppSnackBar(
                                           content: Text('Error: $e'),
                                           backgroundColor: Colors.red),
                                     );
@@ -2277,7 +2279,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
+                                AppSnackBar(
                                   content: Row(
                                     children: [
                                       const Icon(Icons.mark_email_read_rounded,
@@ -2359,7 +2361,7 @@ class _ProfileTabState extends State<ProfileTab> {
                               await StorageService.clearSession();
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
+                                  AppSnackBar(
                                     content: Row(
                                       children: [
                                         const Icon(Icons.check_circle_rounded,
@@ -2657,7 +2659,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                   await AuthService.requestEmailChange(email);
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
+                                      const AppSnackBar(
                                         content: Text(
                                             'Código reenviado exitosamente.'),
                                         backgroundColor: Colors.green,
@@ -2667,7 +2669,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                 } catch (e) {
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
+                                      AppSnackBar(
                                           content: Text('Error: $e'),
                                           backgroundColor: Colors.red),
                                     );
@@ -2784,7 +2786,7 @@ class _ProfileTabState extends State<ProfileTab> {
                             });
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
+                                AppSnackBar(
                                   content: Text(res['message']?.toString() ??
                                       'Código de 6 dígitos enviado a $newEmail. Revisa tu correo.'),
                                   backgroundColor:
@@ -2827,7 +2829,7 @@ class _ProfileTabState extends State<ProfileTab> {
                               setState(() {});
                               _refreshProfile();
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
+                                AppSnackBar(
                                   content: Text(
                                       '¡Correo actualizado con éxito a ${updated.email}!'),
                                   backgroundColor: Colors.green,
@@ -2958,7 +2960,12 @@ class _ProfileTabState extends State<ProfileTab> {
                     maxTabletWidth: 680,
                     child: Column(
                       children: [
-                        Container(
+                        if (user.role == UserRole.ADMIN_EVENTO)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+                            child: DashboardUserHeader(user: user),
+                          )
+                        else Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 15),
                           decoration: BoxDecoration(

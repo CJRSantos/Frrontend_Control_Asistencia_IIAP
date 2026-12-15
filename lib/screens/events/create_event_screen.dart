@@ -1,3 +1,4 @@
+import '../../widgets/app_snack_bar.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../models/event_model.dart';
+import '../../models/user_model.dart';
 import '../../services/event_service.dart';
 import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
@@ -192,7 +194,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text(message),
           backgroundColor: isError ? const Color(0xFFDC2626) : null,
           behavior: SnackBarBehavior.floating,
@@ -1185,20 +1187,22 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Editar horario de ${shift.label}',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              padding: EdgeInsets.zero,
-              splashRadius: 18,
-              onPressed: _isSubmitting ? null : () => _editShiftTime(shift),
-              icon: Icon(
-                Icons.edit_outlined,
-                size: 18,
-                color: shift.enabled ? accent : mutedColor,
+            if (StorageService.currentUser?.role != UserRole.ADMIN_EVENTO) ...[
+              IconButton(
+                tooltip: 'Editar horario de ${shift.label}',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
+                splashRadius: 18,
+                onPressed: _isSubmitting ? null : () => _editShiftTime(shift),
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 18,
+                  color: shift.enabled ? accent : mutedColor,
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
+              const SizedBox(width: 4),
+            ],
             Checkbox(
               value: shift.enabled,
               activeColor: accent,

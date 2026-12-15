@@ -115,7 +115,7 @@ void main() {
     }
 
     await tester.runAsync(() => tester.pumpWidget(
-          MaterialApp(home: EventManagersTab(onBack: () {})),
+          const MaterialApp(home: EventManagersTab()),
         ));
     await waitFor(find.text('Mateo Vargas'));
     expect(find.text('1 gestor'), findsOneWidget);

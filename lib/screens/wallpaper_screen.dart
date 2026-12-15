@@ -1,3 +1,4 @@
+import '../widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/responsive.dart';
@@ -36,7 +37,7 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -52,7 +53,7 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        AppSnackBar(
           content: Text('Error al seleccionar imagen: $e'),
           backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -338,7 +339,7 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).hideCurrentSnackBar();
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
+                                  AppSnackBar(
                                     content: const Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [

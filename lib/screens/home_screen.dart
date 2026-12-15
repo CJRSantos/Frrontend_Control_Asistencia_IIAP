@@ -236,7 +236,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final currentUser = user ?? StorageService.currentUser;
         final isAdmin = currentUser?.isAdmin == true;
         final isEventAdmin = currentUser?.role == UserRole.ADMIN_EVENTO;
-        final canManageStaff = currentUser?.canManageAttendanceQr == true;
+        final canManageStaff = isAdmin || currentUser?.role == UserRole.GESTOR_EVENTO;
 
         final List<Widget> pages;
         final List<NavigationDestination> destinations;
@@ -254,9 +254,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   )
                 : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
             _activatedTabs.contains(2)
-                ? EventManagersTab(
-                    key: const ValueKey('tab_event_managers'),
-                    onBack: () => _selectTab(0),
+                ? const EventManagersTab(
+                    key: ValueKey('tab_event_managers'),
                   )
                 : const SizedBox.shrink(key: ValueKey('tab_event_managers_placeholder')),
             _activatedTabs.contains(3)

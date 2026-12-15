@@ -32,7 +32,7 @@ class EventQrCode {
       'title': event.title,
       'loc': event.location,
       if (event.organizationalUnit case final unit? when unit.isNotEmpty)
-        'uo': unit,
+        'organizational_unit': unit,
       'type': event.type.name,
       'start': event.startDate.millisecondsSinceEpoch.toString(),
       'end': event.endDate.millisecondsSinceEpoch.toString(),
