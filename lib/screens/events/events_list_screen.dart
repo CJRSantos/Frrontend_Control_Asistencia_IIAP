@@ -406,7 +406,7 @@ class _EventsListScreenState extends State<EventsListScreen>
                         final created = await Navigator.of(context).push(
                           _fastRoute(const CreateEventScreen()),
                         );
-                        if (created == true) {
+                        if (created is EventModel && mounted) {
                           _loadEvents();
                         }
                       },

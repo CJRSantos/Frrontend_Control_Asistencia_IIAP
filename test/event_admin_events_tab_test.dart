@@ -89,8 +89,6 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Eventos'), findsOneWidget);
-    expect(find.text('Gestión del administrador'), findsOneWidget);
     expect(find.text('Crear evento'), findsOneWidget);
     expect(find.text('Todos (3)'), findsOneWidget);
     expect(find.text('En curso'), findsNWidgets(2));

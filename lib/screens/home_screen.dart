@@ -7,7 +7,8 @@ import '../services/storage_service.dart';
 import '../services/auth_service.dart';
 import 'tabs/dashboard_tab.dart';
 import 'tabs/attendance_tab.dart';
-import 'tabs/supervisors_tab.dart';
+import 'tabs/admin_attendance_tab.dart';
+import 'tabs/users_tab.dart';
 import 'tabs/event_admin_events_tab.dart';
 import 'tabs/event_managers_tab.dart';
 import 'tabs/profile_tab.dart';
@@ -233,7 +234,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final currentUser = user ?? StorageService.currentUser;
         final isAdmin = currentUser?.isAdmin == true;
         final isEventAdmin = currentUser?.role == UserRole.ADMIN_EVENTO;
-        final canManageStaff = isAdmin || currentUser?.role == UserRole.GESTOR_EVENTO;
 
         final List<Widget> pages;
         final List<NavigationDestination> destinations;
@@ -282,7 +282,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               label: 'Perfil',
             ),
           ];
-        } else if (canManageStaff && (!currentUser!.isSupervisor || isAdmin)) {
+        } else if (isAdmin) {
           pages = [
             DashboardTab(
               key: const ValueKey('tab_dashboard'),
@@ -292,11 +292,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ? const EventsListScreen(key: ValueKey('tab_events'))
                 : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
             _activatedTabs.contains(2)
-                ? const AttendanceTab(key: ValueKey('tab_attendance'))
+                ? AdminAttendanceTab(
+                    key: ValueKey('admin_attendance_${currentUser?.id}'),
+                    active: _currentIndex == 2,
+                    onBack: _handleBackPress,
+                  )
                 : const SizedBox.shrink(key: ValueKey('tab_attendance_placeholder')),
             _activatedTabs.contains(3)
-                ? const SupervisorsTab(key: ValueKey('tab_supervisors'))
-                : const SizedBox.shrink(key: ValueKey('tab_supervisors_placeholder')),
+                ? const UsersTab(key: ValueKey('tab_users'))
+                : const SizedBox.shrink(key: ValueKey('tab_users_placeholder')),
             _activatedTabs.contains(4)
                 ? const ProfileTab(key: ValueKey('tab_profile'))
                 : const SizedBox.shrink(key: ValueKey('tab_profile_placeholder')),
@@ -321,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             NavigationDestination(
               icon: Icon(Icons.groups_outlined),
               selectedIcon: Icon(Icons.groups_rounded),
-              label: 'Personal',
+              label: 'Usuarios',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
@@ -469,27 +473,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               },
                               child: Padding(
                                 padding: const EdgeInsets.all(4),
-                                child: CircleAvatar(
-                                  radius: 18,
+                                child: AppCachedAvatar(
+                                  size: 36,
+                                  imageUrl: currentUser?.photoUrl,
+                                  name: currentUser?.fullName ?? 'U',
                                   backgroundColor: ThemeService.primaryColor(context),
-                                  backgroundImage: (currentUser?.photoUrl != null &&
-                                          currentUser!.photoUrl!.isNotEmpty)
-                                      ? appCachedImageProvider(currentUser.photoUrl!)
-                                      : null,
-                                  child: (currentUser?.photoUrl == null ||
-                                          currentUser!.photoUrl!.isEmpty)
-                                      ? Text(
-                                          (currentUser?.fullName.isNotEmpty == true
-                                                  ? currentUser!.fullName[0]
-                                                  : 'U')
-                                              .toUpperCase(),
-                                          style: TextStyle(
-                                            color: ThemeService.onPrimaryColor(context),
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13,
-                                          ),
-                                        )
-                                      : null,
+                                  textColor: ThemeService.onPrimaryColor(context),
                                 ),
                               ),
                             ),

@@ -3,27 +3,23 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import '../models/attendance_model.dart';
+import '../models/daily_roster.dart';
+import '../models/user_model.dart';
+import 'users_service.dart';
 import '../models/qr_model.dart';
 import 'api_client.dart';
 
 class AttendanceService {
-  static QrGeneratedResponse? _lastActiveQr;
-  static QrGeneratedResponse? get lastActiveQr => _lastActiveQr;
-
   // 1. Generar nuevo QR de asistencia (Admin o Supervisor)
   static Future<QrGeneratedResponse> generateAttendanceQr() async {
     final response = await ApiClient.post(ApiConfig.attendanceGenerateQr);
-    final qr = QrGeneratedResponse.fromJson(response as Map<String, dynamic>);
-    _lastActiveQr = qr;
-    return qr;
+    return QrGeneratedResponse.fromJson(response as Map<String, dynamic>);
   }
 
   // 1.1 Obtener o refrescar el QR de asistencia activo
   static Future<QrGeneratedResponse> getActiveAttendanceQr() async {
     final response = await ApiClient.get(ApiConfig.attendanceActiveQr);
-    final qr = QrGeneratedResponse.fromJson(response as Map<String, dynamic>);
-    _lastActiveQr = qr;
-    return qr;
+    return QrGeneratedResponse.fromJson(response as Map<String, dynamic>);
   }
 
   // 2. Generar QR para designar Supervisor (Solo ADMIN)
@@ -87,12 +83,6 @@ class AttendanceService {
       ApiConfig.attendanceScanSupervisorQr,
       body: {'qr_code': qrCode.trim()},
     );
-    return response as Map<String, dynamic>;
-  }
-
-  // 4.1 Eliminar un registro puntual de asistencia (Admin, Supervisor, Admin Evento)
-  static Future<Map<String, dynamic>> deleteAttendanceRecord(String id) async {
-    final response = await ApiClient.delete(ApiConfig.attendanceById(id));
     return response as Map<String, dynamic>;
   }
 
@@ -240,67 +230,34 @@ class AttendanceService {
     return list;
   }
 
-  /// Registrar asistencia manual de contingencia (Supervisor o Admin)
-  static Future<Map<String, dynamic>> registerManualAttendance({
-    String? userId,
-    String? dni,
-    required String type,
-    String? shift,
-    required String observation,
-  }) async {
-    final response = await ApiClient.post(
-      '${ApiConfig.baseUrl}/attendance/manual-record',
-      body: {
-        if (userId != null && userId.isNotEmpty) 'user_id': userId,
-        if (dni != null && dni.isNotEmpty) 'dni': dni,
-        'type': type,
-        if (shift != null && shift.isNotEmpty) 'shift': shift,
-        // El API exige una observación para los registros manuales. Como el
-        // formulario ya no solicita un motivo, usamos una nota automática.
-        'observation': observation.trim().isEmpty
-            ? 'Registro manual por supervisor'
-            : observation.trim(),
-      },
-    );
-    return response as Map<String, dynamic>;
-  }
+  static String? _missingRosterUrl;
+  static DateTime? _retryRosterAt;
 
-  /// Corregir o registrar horarios de entrada y salida de una jornada (Admin o Supervisor)
-  static Future<Map<String, dynamic>> correctJourney({
-    required String userId,
-    required String workDate,
-    required AttendanceShift shift,
-    String? checkInTime,
-    AttendanceStatus? checkInStatus,
-    String? checkOutTime,
-    String? observation,
-  }) async {
-    final response = await ApiClient.post(
-      ApiConfig.attendanceCorrectJourney,
-      body: {
-        'user_id': userId,
-        'work_date': workDate,
-        'shift': shift.name,
-        if (checkInTime != null && checkInTime.isNotEmpty) 'check_in_time': checkInTime,
-        if (checkInStatus != null) 'check_in_status': checkInStatus.name,
-        if (checkOutTime != null && checkOutTime.isNotEmpty) 'check_out_time': checkOutTime,
-        if (observation != null && observation.isNotEmpty) 'observation': observation,
-      },
-    );
-    return response as Map<String, dynamic>;
-  }
+  static Future<DailyRoster> getDailyRoster() async {
+    final url = ApiConfig.attendanceRoster;
+    if (_missingRosterUrl != url ||
+        _retryRosterAt == null ||
+        !DateTime.now().isBefore(_retryRosterAt!)) {
+      try {
+        final data = await ApiClient.get(url);
+        _missingRosterUrl = null;
+        return DailyRoster.fromJson(data as Map<String, dynamic>);
+      } on ApiException catch (error) {
+        if (error.statusCode != 404) rethrow;
+        _missingRosterUrl = url;
+        _retryRosterAt = DateTime.now().add(const Duration(minutes: 5));
+      }
+    }
 
-  /// Editar un registro individual de asistencia
-  static Future<Map<String, dynamic>> updateRecord(String id, Map<String, dynamic> data) async {
-    final response = await ApiClient.patch(
-      ApiConfig.attendanceById(id),
-      body: data,
+    // Servidores anteriores a daily-roster. Ambas consultas deben tener éxito:
+    // una caché vacía convertiría una falla de red en ausencias ficticias.
+    final users = await UsersService.findAll();
+    final records = await ApiClient.get(ApiConfig.attendanceAll) as List;
+    return DailyRoster.fromHistory(
+      users.where((u) => u.isActive &&
+          (u.role == UserRole.USER || u.role == UserRole.SUPERVISOR)),
+      records.cast<Map<String, dynamic>>(),
+      DateTime.now(),
     );
-    return response as Map<String, dynamic>;
-  }
-
-  /// Eliminar un registro de asistencia
-  static Future<void> deleteRecord(String id) async {
-    await ApiClient.delete(ApiConfig.attendanceById(id));
   }
 }

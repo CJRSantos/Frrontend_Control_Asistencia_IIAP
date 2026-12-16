@@ -1,5 +1,8 @@
 import 'package:control_asistencia/models/user_model.dart';
 import 'package:control_asistencia/screens/home_screen.dart';
+import 'package:control_asistencia/screens/tabs/admin_attendance_tab.dart';
+import 'package:control_asistencia/screens/events/event_qr_generator_screen.dart';
+import 'package:control_asistencia/screens/qr/qr_display_screen.dart';
 import 'package:control_asistencia/services/storage_service.dart';
 import 'package:control_asistencia/services/theme_service.dart';
 import 'package:flutter/material.dart';
@@ -35,17 +38,24 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('ADMIN_EVENTO navigation omits Asistencia tab and keeps Inicio, Eventos, Gestores, Perfil',
+  testWidgets(
+      'ADMIN_EVENTO navigation omits Asistencia tab and keeps Inicio, Eventos, Gestores, Perfil',
       (tester) async {
     await pumpHomeForRole(tester, UserRole.ADMIN_EVENTO);
 
     expect(find.byType(NavigationDestination), findsNWidgets(4));
-    expect(find.widgetWithText(NavigationDestination, 'Inicio'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Eventos'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Gestores'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Perfil'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Asistencia'), findsNothing);
-    expect(find.widgetWithText(NavigationDestination, 'Personal'), findsNothing);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Inicio'), findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Eventos'), findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Gestores'), findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Perfil'), findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Asistencia'), findsNothing);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Personal'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -54,7 +64,8 @@ void main() {
   testWidgets('USER retains Asistencia tab', (tester) async {
     await pumpHomeForRole(tester, UserRole.USER);
     expect(find.byType(NavigationDestination), findsNWidgets(4));
-    expect(find.widgetWithText(NavigationDestination, 'Asistencia'), findsOneWidget);
+    expect(find.widgetWithText(NavigationDestination, 'Asistencia'),
+        findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
@@ -62,22 +73,59 @@ void main() {
   testWidgets('SUPERVISOR retains Asistencia tab', (tester) async {
     await pumpHomeForRole(tester, UserRole.SUPERVISOR);
     expect(find.byType(NavigationDestination), findsNWidgets(4));
-    expect(find.widgetWithText(NavigationDestination, 'Asistencia'), findsOneWidget);
+    expect(find.widgetWithText(NavigationDestination, 'Asistencia'),
+        findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
 
-  testWidgets('ADMIN retains 5 tabs including Asistencia and Personal', (tester) async {
+  testWidgets('ADMIN retains 5 tabs including Asistencia and Usuarios',
+      (tester) async {
     await pumpHomeForRole(tester, UserRole.ADMIN);
 
+    expect(find.text('¡Hola, Admin IIAP!'), findsOneWidget);
+    expect(find.text('Escanear QR Asistente'), findsNothing);
+    await tester.tap(find.text('Generar QR de Evento'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(EventQrGeneratorScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.ensureVisible(find.text('Generar QR de Asistencia'));
+    await tester.tap(find.text('Generar QR de Asistencia'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<QrDisplayScreen>(find.byType(QrDisplayScreen)).mode,
+        QrMode.attendance);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
     expect(find.byType(NavigationDestination), findsNWidgets(5));
-    expect(find.widgetWithText(NavigationDestination, 'Inicio'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Eventos'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Asistencia'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Personal'), findsOneWidget);
-    expect(find.widgetWithText(NavigationDestination, 'Perfil'), findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Inicio'), findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Eventos'), findsOneWidget);
+    expect(find.widgetWithText(NavigationDestination, 'Asistencia'),
+        findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Usuarios'), findsOneWidget);
+    expect(
+        find.widgetWithText(NavigationDestination, 'Perfil'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets('Admin opens the daily roster and returns to Home', (tester) async {
+    await pumpHomeForRole(tester, UserRole.ADMIN);
+    await tester.tap(find.text('Asistencia'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminAttendanceTab), findsOneWidget);
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminAttendanceTab), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

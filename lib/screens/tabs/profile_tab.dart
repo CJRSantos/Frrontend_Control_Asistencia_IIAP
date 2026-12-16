@@ -3827,6 +3827,11 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
     try {
       if (!await dir.exists()) return;
       await for (final entity in dir.list(followLinks: false)) {
+        // DefaultCacheManager ya limpió esta carpeta y puede estar
+        // escribiendo fotos nuevas mientras se eliminan los temporales.
+        if (entity.path.split(Platform.pathSeparator).last == 'libCachedImageData') {
+          continue;
+        }
         try {
           await entity.delete(recursive: true);
         } catch (_) {}
@@ -3886,7 +3891,6 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
     try {
       // 1. Limpiar caché de imágenes en memoria de Flutter
       PaintingBinding.instance.imageCache.clear();
-      PaintingBinding.instance.imageCache.clearLiveImages();
 
       // 2. Limpiar caché de imágenes/archivos descargados (CachedNetworkImage / DefaultCacheManager)
       try {

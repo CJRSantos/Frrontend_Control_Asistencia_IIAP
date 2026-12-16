@@ -1,0 +1,409 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../models/daily_roster.dart';
+import '../../models/user_model.dart';
+import '../../services/api_client.dart';
+import '../../services/attendance_service.dart';
+import '../../services/theme_service.dart';
+import '../../services/wallpaper_service.dart';
+import '../../utils/normalize_search.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/app_cached_avatar.dart';
+
+class AdminAttendanceTab extends StatefulWidget {
+  const AdminAttendanceTab(
+      {super.key, required this.active, required this.onBack});
+  final bool active;
+  final VoidCallback onBack;
+
+  @override
+  State<AdminAttendanceTab> createState() => _AdminAttendanceTabState();
+}
+
+class _AdminAttendanceTabState extends State<AdminAttendanceTab>
+    with WidgetsBindingObserver {
+  final _search = TextEditingController();
+  Timer? _timer;
+  DailyRoster? _data;
+  UserRole? _role;
+  DailyStatus? _status;
+  String? _error;
+  bool _loading = false;
+  bool _foreground = true;
+  static const _teal = Color(0xff004e4f);
+  bool get _dark => Theme.of(context).brightness == Brightness.dark;
+  Color get _border =>
+      _dark ? ThemeService.cardBorder(context) : const Color(0xffbdcbcb);
+  Color get _surface => _dark ? ThemeService.cardBg(context) : Colors.white;
+  Color get _soft => _dark
+      ? Theme.of(context).colorScheme.surfaceContainerHigh
+      : const Color(0xfff1f4f3);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _watch();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminAttendanceTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) _watch();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _watch();
+  }
+
+  void _watch() {
+    _timer?.cancel();
+    if (!widget.active || !_foreground) return;
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      final next = await AttendanceService.getDailyRoster();
+      if (!mounted) return;
+      setState(() {
+        _data = next;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error is ApiException && error.statusCode != 404
+            ? error.message
+            : 'No se pudo actualizar la asistencia.';
+        final today = DailyRoster.peruDate(DateTime.now());
+        if (_data?.workDate != today ||
+            (error is ApiException && [401, 403].contains(error.statusCode))) {
+          _data = null;
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _data?.entries
+            .where((e) => _role == null || e.person.role == _role)
+            .toList() ??
+        const <DailyEntry>[];
+    final query = normalizeSearch(_search.text);
+    final visible = rows
+        .where((e) =>
+            (_status == null || e.status == _status) &&
+            e.searchKey.contains(query))
+        .toList();
+    final present = rows.where((e) => e.status == DailyStatus.present).length;
+    final lateCount =
+        rows.where((e) => e.status == DailyStatus.lateArrival).length;
+    final recorded = present + lateCount;
+    return SafeArea(
+        child: ColoredBox(
+      color: WallpaperService.currentWallpaper.hasWallpaper
+          ? Colors.transparent
+          : (_dark
+              ? ThemeService.scaffoldBg(context)
+              : const Color(0xfff7faf9)),
+      child: Responsive.constrained(context,
+          maxTabletWidth: 720,
+          child: RefreshIndicator(
+            onRefresh: _load,
+            color: _teal,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 22),
+              itemCount: visible.length + 1,
+              itemBuilder: (context, index) {
+                if (index > 0) return _entry(visible[index - 1]);
+                return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        IconButton(
+                            tooltip: 'Volver',
+                            onPressed: widget.onBack,
+                            style: IconButton.styleFrom(backgroundColor: _soft),
+                            icon:
+                                const Icon(Icons.arrow_back_rounded, size: 19)),
+                        const Spacer(),
+                        if (_data != null)
+                          Semantics(
+                              label:
+                                  '$recorded de ${rows.length} personas con entrada',
+                              excludeSemantics: true,
+                              child: _badge('$recorded  /  ${rows.length}',
+                                  DailyStatus.present,
+                                  wide: true)),
+                      ]),
+                      Divider(
+                          height: 22, color: _border.withValues(alpha: 0.65)),
+                      if (_error != null) ...[
+                        Text(_error!),
+                        if (_data != null)
+                          const Text(
+                              'Se muestran los últimos datos disponibles.'),
+                        TextButton(
+                            onPressed: _loading ? null : _load,
+                            child: const Text('Reintentar')),
+                      ],
+                      if (_data == null && _loading)
+                        const Padding(
+                            padding: EdgeInsets.all(36),
+                            child: Center(child: CircularProgressIndicator())),
+                      if (_data != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: _box(_soft, 26),
+                          child: Row(children: [
+                            for (final pair in const <UserRole?, String>{
+                              null: 'Todos',
+                              UserRole.SUPERVISOR: 'Supervisores',
+                              UserRole.USER: 'Usuarios'
+                            }.entries)
+                              Expanded(
+                                  child: _pill(pair.value, _role == pair.key,
+                                      () => setState(() => _role = pair.key),
+                                      segment: true)),
+                          ]),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(children: [
+                          Expanded(
+                              child: _metric(
+                                  'Presentes',
+                                  present,
+                                  _dark
+                                      ? const Color(0xff7ee9bd)
+                                      : const Color(0xff08714d))),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: _metric(
+                                  'Tardanzas',
+                                  lateCount,
+                                  _dark
+                                      ? const Color(0xffffaa92)
+                                      : const Color(0xffb33919))),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: _metric(
+                                  'Pendientes',
+                                  rows.length - recorded,
+                                  Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant)),
+                        ]),
+                        const SizedBox(height: 20),
+                        TextField(
+                          controller: _search,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(fontSize: 14),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: _surface,
+                            hintText: 'Buscar por nombre o sede...',
+                            hintStyle: const TextStyle(fontSize: 13),
+                            prefixIcon:
+                                const Icon(Icons.search_rounded, size: 19),
+                            prefixIconConstraints: const BoxConstraints(
+                                minWidth: 40, minHeight: 40),
+                            suffixIcon: _search.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Limpiar búsqueda',
+                                    icon: const Icon(Icons.close, size: 18),
+                                    onPressed: () => setState(_search.clear)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                vertical: 11, horizontal: 14),
+                            enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: BorderSide(color: _border)),
+                            focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: BorderSide(
+                                    color: ThemeService.primaryColor(context))),
+                          ),
+                        ),
+                        const SizedBox(height: 9),
+                        Wrap(spacing: 5, runSpacing: 6, children: [
+                          for (final status in <DailyStatus?>[
+                            null,
+                            ...DailyStatus.values
+                          ])
+                            _pill(status?.label ?? 'Todos', status == _status,
+                                () => setState(() => _status = status)),
+                        ]),
+                        const SizedBox(height: 20),
+                        Row(children: [
+                          const Expanded(
+                              child: Text('Registros de hoy',
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700))),
+                          Text(
+                              '${visible.length} ${visible.length == 1 ? 'mostrado' : 'mostrados'}',
+                              style: const TextStyle(fontSize: 12)),
+                        ]),
+                        const SizedBox(height: 10),
+                        if (visible.isEmpty)
+                          Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 30),
+                              child: Text(
+                                  rows.isEmpty
+                                      ? 'No hay personas en este grupo.'
+                                      : 'No hay coincidencias con estos filtros.',
+                                  textAlign: TextAlign.center)),
+                      ],
+                    ]);
+              },
+            ),
+          )),
+    ));
+  }
+
+  BoxDecoration _box(Color color, double radius) => BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: _border),
+      );
+
+  Widget _pill(String label, bool selected, VoidCallback onTap,
+      {bool segment = false}) {
+    return Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: selected ? _teal : _soft,
+          shape: StadiumBorder(
+              side: segment || selected
+                  ? BorderSide.none
+                  : BorderSide(color: _border)),
+          child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                    horizontal: segment ? 3 : 13, vertical: 9),
+                child: Text(label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: selected
+                            ? Colors.white
+                            : Theme.of(context).colorScheme.onSurface,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500)),
+              )),
+        ));
+  }
+
+  Widget _metric(String label, int count, Color color) => Container(
+        decoration: _box(_surface, 20),
+        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(fontSize: 12)),
+          const SizedBox(height: 4),
+          Text('$count',
+              style: TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+        ]),
+      );
+
+  Widget _badge(String text, DailyStatus status, {bool wide = false}) {
+    final (bg, fg) = switch (status) {
+      DailyStatus.present => (const Color(0xffcef3df), const Color(0xff064b3a)),
+      DailyStatus.lateArrival => (
+          const Color(0xffffd3c6),
+          const Color(0xff80280c)
+        ),
+      DailyStatus.pending => (const Color(0xffecefee), const Color(0xff364451)),
+    };
+    return Container(
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      padding: EdgeInsets.symmetric(horizontal: wide ? 17 : 9, vertical: 5),
+      child: Text(text,
+          style:
+              TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
+    );
+  }
+
+  Widget _entry(DailyEntry entry) {
+    final supervisor = entry.person.isSupervisor;
+    final role = supervisor ? 'Supervisor' : 'Usuario';
+    return Container(
+      key: ValueKey(entry.person.id),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: _box(_surface, 20),
+      child: Row(children: [
+        AppCachedAvatar(
+            imageUrl: null,
+            name: entry.person.fullName,
+            size: 40,
+            backgroundColor:
+                supervisor ? const Color(0xff0e6868) : const Color(0xffecefee),
+            textColor: supervisor ? Colors.white : const Color(0xff102030)),
+        const SizedBox(width: 14),
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(entry.person.fullName,
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 5),
+          Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                        color: supervisor
+                            ? const Color(0xffdbe7e6)
+                            : const Color(0xffecefee),
+                        borderRadius: BorderRadius.circular(20)),
+                    child: Text(role,
+                        style: const TextStyle(
+                            color: Color(0xff143839),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600))),
+                Text(entry.site, style: const TextStyle(fontSize: 12)),
+              ]),
+        ])),
+        const SizedBox(width: 6),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(entry.hour,
+              style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()])),
+          const SizedBox(height: 5),
+          _badge(entry.status.label, entry.status),
+        ]),
+      ]),
+    );
+  }
+}

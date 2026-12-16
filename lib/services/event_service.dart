@@ -83,17 +83,20 @@ class EventService {
   }) async {
     // 1. Carga inmediata desde la caché local si aún no hay eventos en memoria
     if (eventsNotifier.value.isEmpty || forceRefresh) {
+      final beforeCacheRead = eventsNotifier.value;
       final localList = await _loadFromLocalCache();
       final cleanList =
           localList.where((e) => !e.id.startsWith('evt_seed_')).toList();
       cleanList.sort((a, b) => b.startDate.compareTo(a.startDate));
-      if (cleanList.isNotEmpty && eventsNotifier.value.isEmpty) {
+      if (cleanList.isNotEmpty && beforeCacheRead.isEmpty &&
+          identical(beforeCacheRead, eventsNotifier.value)) {
         eventsNotifier.value = cleanList;
       }
     }
 
     // 2. Consulta y sincronización en segundo plano con el backend
     try {
+      final beforeRequest = eventsNotifier.value;
       final response = await ApiClient.get(
         ApiConfig.eventsAll,
         timeout: const Duration(seconds: 25),
@@ -150,6 +153,11 @@ class EventService {
         list.removeWhere((e) =>
             _deletedEventIds.contains(e.id) ||
             (e.externalId != null && _deletedEventIds.contains(e.externalId)));
+        // Una creación, edición o eliminación posterior tiene prioridad
+        // sobre la respuesta de una consulta iniciada antes del cambio.
+        if (!identical(beforeRequest, eventsNotifier.value)) {
+          return eventsNotifier.value;
+        }
         final pendingLocals = eventsNotifier.value
             .where((e) =>
                 pendingIds.contains(e.id) &&
@@ -205,7 +213,7 @@ class EventService {
         // Sincronizar en segundo plano eventos o asistencias generadas offline
         syncPendingEventData();
 
-        return merged;
+        return eventsNotifier.value;
       }
     } on TimeoutException {
       _nextLiveRetry = DateTime.now().add(const Duration(minutes: 1));
@@ -867,7 +875,7 @@ class EventService {
       throw ApiException('Debes iniciar sesión para marcar asistencia.', 401);
     }
     if (!currentUser.canConfirmEventAttendance) {
-      throw ApiException('El Admin Evento no registra asistencia propia al evento.', 403);
+      throw ApiException('Tu rol no permite confirmar asistencia propia en eventos.', 403);
     }
 
     final safeEmail = (currentUser.email.isNotEmpty &&

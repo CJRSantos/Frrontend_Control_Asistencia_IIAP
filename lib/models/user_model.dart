@@ -102,8 +102,7 @@ class UserModel {
   bool get isGestorEvento => role == UserRole.GESTOR_EVENTO || isAdminEvento;
   bool get isSupervisor => role == UserRole.SUPERVISOR;
   bool get canManageAttendanceQr => isAdmin || isSupervisor;
-  bool get canEditAttendance => isAdmin || isSupervisor;
-  bool get canConfirmEventAttendance => role != UserRole.ADMIN_EVENTO;
+  bool get canConfirmEventAttendance => !isAdminEvento;
   bool get canManageEvents =>
       isAdmin || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
   /// Oficina asignada al usuario (vacía por defecto si no ha sido configurada)

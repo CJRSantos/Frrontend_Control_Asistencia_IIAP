@@ -39,7 +39,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
 
   UserModel? get _admin {
     final user = StorageService.currentUser;
-    return user?.role == UserRole.ADMIN_EVENTO ? user : null;
+    return user?.isAdminEvento == true ? user : null;
   }
 
   List<EventModel> get _events {
@@ -58,7 +58,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedId = widget.initialEventId;
+    _selectedId = widget.initialEventId ?? _events.firstOrNull?.id;
     EventService.eventsNotifier.addListener(_syncSelection);
     StorageService.currentUserNotifier.addListener(_syncSelection);
     ConnectivityService.isOnlineNotifier.addListener(_connectionChanged);
@@ -393,7 +393,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   Widget _emptyCard(BuildContext context, {required bool canAccess}) {
     final online = ConnectivityService.isOnline;
     final message = !canAccess
-        ? 'Esta pantalla está disponible para el Admin de eventos.'
+        ? 'Solo los administradores de eventos y del IIAP pueden generar estos códigos.'
         : _loadingEvents
             ? 'Consultando la agenda de eventos…'
             : !online

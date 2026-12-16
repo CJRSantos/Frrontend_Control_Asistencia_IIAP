@@ -47,8 +47,6 @@ class QrDisplayScreen extends StatefulWidget {
     this.isModalView,
   });
 
-  static final Map<String, QrGeneratedResponse> _roleQrCache = {};
-
   static Route<T> route<T>({
     QrMode mode = QrMode.attendance,
     String? targetRole,
@@ -106,16 +104,6 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
     _availableSlots = widget.availableSlots;
     _maxSupervisors = widget.maxSupervisors;
     _selectedShift = _shiftForCurrentTime();
-
-    final cacheKey = '${widget.mode.name}_${widget.targetRole ?? ""}_${widget.targetEventId ?? ""}';
-    final cached = QrDisplayScreen._roleQrCache[cacheKey];
-    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
-      _qrData = cached;
-      _isLoading = false;
-    } else if (widget.mode == QrMode.attendance && AttendanceService.lastActiveQr != null) {
-      _qrData = AttendanceService.lastActiveQr;
-      _isLoading = false;
-    }
 
     StorageService.currentUserNotifier.addListener(_onUserRoleChanged);
     _loadQr(forceNew: false);
@@ -229,8 +217,6 @@ class _QrDisplayScreenState extends State<QrDisplayScreen> {
       }
 
       if (mounted) {
-        final cacheKey = '${widget.mode.name}_${widget.targetRole ?? ""}_${widget.targetEventId ?? ""}';
-        QrDisplayScreen._roleQrCache[cacheKey] = response;
         setState(() {
           _qrData = response;
           _isLoading = false;

@@ -49,13 +49,12 @@ class UsersService {
         .toList();
   }
 
-  // Listar todos los usuarios (Solo ADMIN)
   static Future<List<UserModel>> findAll() async {
     final response = await ApiClient.get(ApiConfig.usersAll);
     if (response is List) {
       return response.map((item) => UserModel.fromJson(item as Map<String, dynamic>)).toList();
     }
-    return [];
+    throw const FormatException('Respuesta de usuarios no válida.');
   }
 
   // Listar supervisores activos y cupos (Solo ADMIN)

@@ -1,3 +1,5 @@
+import '../../widgets/dashboard_qr_card.dart';
+import '../../widgets/dashboard_greeting.dart';
 import '../../widgets/event_image_widget.dart';
 import 'dart:async';
 import 'dart:ui' show FontFeature, ImageFilter;
@@ -83,7 +85,7 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   Future<void> _loadInitialData() async {
-    final isEventAdmin = StorageService.currentUser?.role == UserRole.ADMIN_EVENTO;
+    final isEventAdmin = StorageService.currentUser?.isAdminEvento == true;
     if (!isEventAdmin) {
       final cachedToday = AttendanceService.getCachedTodayRecords();
       if (mounted && cachedToday.isNotEmpty) {
@@ -104,7 +106,7 @@ class _DashboardTabState extends State<DashboardTab> {
 
   Future<void> _fetchAttendanceData() async {
     if (!mounted) return;
-    if (StorageService.currentUser?.role == UserRole.ADMIN_EVENTO) return;
+    if (StorageService.currentUser?.isAdminEvento == true) return;
     try {
       final records = await AttendanceService.getTodayRecords();
       if (mounted && _areRecordsDifferent(_todayRecords, records)) {
@@ -221,9 +223,9 @@ class _DashboardTabState extends State<DashboardTab> {
     }
   }
 
-  void _openEventAdminQr(BuildContext context, List<EventModel> events) {
+  void _openEventAdminQr(BuildContext context, {String? initialEventId}) {
     Navigator.of(context).push(
-      _fastRoute(EventQrGeneratorScreen(initialEventId: events.firstOrNull?.id)),
+      _fastRoute(EventQrGeneratorScreen(initialEventId: initialEventId)),
     );
   }
 
@@ -333,13 +335,10 @@ class _DashboardTabState extends State<DashboardTab> {
                         final created = await Navigator.of(context).push(
                           _fastRoute(const CreateEventScreen()),
                         );
-                        if (created == true && context.mounted) {
-                          final evs = await EventService.getEvents(forceRefresh: true);
-                          if (evs.isNotEmpty && context.mounted) {
-                            Navigator.of(context).push(
-                              _fastRoute(EventQrDisplayScreen(event: evs.first)),
-                            );
-                          }
+                        if (created is EventModel && context.mounted) {
+                          Navigator.of(context).push(
+                            _fastRoute(EventQrDisplayScreen(event: created)),
+                          );
                         }
                       },
                       icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
@@ -666,7 +665,7 @@ class _DashboardTabState extends State<DashboardTab> {
                         final created = await Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const CreateEventScreen()),
                         );
-                        if (created == true && context.mounted) {
+                        if (created is EventModel && context.mounted) {
                           await EventService.getEvents(forceRefresh: true);
                         }
                       },
@@ -809,11 +808,13 @@ class _DashboardTabState extends State<DashboardTab> {
                               events: events,
                               now: DateTime.now(),
                               onAvatarTap: () => _openPhotoViewer(user),
-                              onSelectEvent: (eligible) =>
-                                  _openEventAdminQr(context, eligible),
+                              onSelectEvent: (eligible) => _openEventAdminQr(
+                                context,
+                                initialEventId: eligible.firstOrNull?.id,
+                              ),
                             );
                           } else if (user.isAdmin) {
-                            dashboardContent = _buildGeneralAdminDashboard(context, user, events);
+                            dashboardContent = _buildGeneralAdminDashboard(context, user);
                           } else if (user.role == UserRole.GESTOR_EVENTO) {
                             dashboardContent = _buildGestorEventoDashboard(context, user, events);
                           } else if (isSupervisor) {
@@ -851,151 +852,41 @@ class _DashboardTabState extends State<DashboardTab> {
   Widget _buildGeneralAdminDashboard(
     BuildContext context,
     UserModel user,
-    List<EventModel> events,
   ) {
-    final now = DateTime.now();
-
-    final activeOrUpcoming = events
-        .where((e) => e.endDate.isAfter(now) || e.isActiveNow)
-        .toList();
-    final featuredEvent = activeOrUpcoming.isNotEmpty
-        ? activeOrUpcoming.first
-        : (events.isNotEmpty ? events.first : null);
-
-    final nameParts = user.fullName.trim().split(RegExp(r'\s+'));
-    final firstName = nameParts.isNotEmpty ? nameParts.first : 'Jordan';
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildGestorHeader(context),
-
+        DashboardUserHeader(
+          user: user,
+          subtitle: user.role.displayName,
+          onAvatarTap: () => _openPhotoViewer(user),
+        ),
         const SizedBox(height: 18),
-
-        _buildPremiumCard(
-          context: context,
-          borderRadius: 24,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
-          child: Row(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: -10,
-                    top: -10,
-                    child: Container(
-                      width: 78,
-                      height: 78,
-                      decoration: const BoxDecoration(
-                        gradient: RadialGradient(
-                          colors: [Color(0x1710B981), Color(0x0010B981)],
-                        ),
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => _openPhotoViewer(user),
-                    borderRadius: BorderRadius.circular(18),
-                    child: AppCachedAvatar(
-                      imageUrl: user.photoUrl,
-                      name: user.fullName,
-                      size: 58,
-                      borderRadius: BorderRadius.circular(18),
-                      backgroundColor: const Color(0xFF2563EB),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -2,
-                    right: -2,
-                    child: Container(
-                      width: 15,
-                      height: 15,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _cardBg(context),
-                          width: 2.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      user.role.displayName.toUpperCase(),
-                      style: const TextStyle(
-                        color: Color(0xFF34D399),
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Hola, $firstName',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.2,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: ThemeService.cardBg(context),
+            border: Border.all(color: ThemeService.cardBorder(context)),
+            borderRadius: BorderRadius.circular(20),
           ),
+          child: DashboardGreeting(role: user.role.displayName, now: DateTime.now()),
         ),
-
-        const SizedBox(height: 22),
-
-        const Text(
-          'Control de Asistencia',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
-            letterSpacing: 0.2,
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        _buildStyledActionCard(
-          context: context,
-          icon: Icons.qr_code_2_rounded,
-          accentColor: const Color(0xFF10B981),
+        const SizedBox(height: 16),
+        DashboardQrCard(
           title: 'Generar QR de Evento',
-          subtitle: 'Crea el QR para que los participantes registren su asistencia.',
-          onTap: () => _handleGenerarQrEvento(context, featuredEvent),
+          description: 'Selecciona un evento y comparte su código para registrar a los participantes.',
+          icon: Icons.event_outlined,
+          action: 'Seleccionar evento',
+          onPressed: () => _openEventAdminQr(context),
         ),
-        const SizedBox(height: 12),
-        _buildStyledActionCard(
-          context: context,
-          icon: Icons.qr_code_scanner_rounded,
-          accentColor: const Color(0xFF06B6D4),
-          title: 'Escanear QR Asistente',
-          subtitle: 'Escanea el QR del asistente para validar su ingreso al evento.',
-          onTap: () => _handleEscanearQr(context),
+        const SizedBox(height: 16),
+        DashboardQrCard(
+          title: 'Generar QR de Asistencia',
+          description: 'Muestra el código del turno para registrar la entrada o salida del personal.',
+          icon: Icons.access_time_rounded,
+          action: 'Abrir QR de turno',
+          onPressed: () => _handleGenerarQr(context, user),
         ),
-
         const SizedBox(height: 24),
       ],
     );
@@ -1514,7 +1405,7 @@ class _DashboardTabState extends State<DashboardTab> {
               final created = await Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const CreateEventScreen()),
               );
-              if (created == true) {
+              if (created is EventModel) {
                 await EventService.getEvents(forceRefresh: true);
               }
             },

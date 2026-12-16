@@ -1,3 +1,5 @@
+import '../../widgets/dashboard_greeting.dart';
+import '../../widgets/dashboard_qr_card.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -30,8 +32,6 @@ class EventAdminHome extends StatelessWidget {
   Widget build(BuildContext context) {
     final summary = _summarize(now);
     final localization = MaterialLocalizations.of(context);
-    final date = localization.formatFullDate(now);
-    final dateLabel = date[0].toUpperCase() + date.substring(1);
     final clock = localization.formatTimeOfDay(
       TimeOfDay.fromDateTime(now),
       alwaysUse24HourFormat: true,
@@ -40,11 +40,6 @@ class EventAdminHome extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final muted = theme.colorScheme.onSurfaceVariant;
-    final onAccent =
-        ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-            ? Colors.white
-            : const Color(0xFF102027);
-
     return ListenableBuilder(
       listenable: Listenable.merge([
         ConnectivityService.isOnlineNotifier,
@@ -114,37 +109,7 @@ class EventAdminHome extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(dateLabel,
-                                style: TextStyle(color: accent, fontSize: 12)),
-                            const SizedBox(height: 6),
-                            Text(
-                              '¡Hola, Admin de Eventos!',
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 24,
-                                height: 1.12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      CircleAvatar(
-                        radius: 20,
-                        backgroundColor: ThemeService.containerColor(context),
-                        child: Icon(Icons.waving_hand_rounded,
-                            color: accent, size: 22),
-                      ),
-                    ],
-                  ),
+                  DashboardGreeting(role: 'Admin de Eventos', now: now),
                   const SizedBox(height: 12),
                   Text(weeklyMessage,
                       style:
@@ -171,61 +136,16 @@ class EventAdminHome extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                  color: accent, borderRadius: BorderRadius.circular(22)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Generar QR de evento',
-                          style: TextStyle(
-                            color: onAccent,
-                            fontSize: 24,
-                            height: 1.12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: onAccent.withValues(alpha: 0.14),
-                        child: Icon(Icons.qr_code_2_rounded, color: onAccent),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    summary.qrEvents.isEmpty
-                        ? (hasData
-                            ? 'No hay eventos vigentes para generar un QR.'
-                            : 'Consulta la agenda para generar un QR.')
-                        : 'Crea y comparte el código del evento para registrar la asistencia de sus participantes.',
-                    style: TextStyle(
-                        color: onAccent.withValues(alpha: 0.85),
-                        fontSize: 14,
-                        height: 1.4),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: () => onSelectEvent(summary.qrEvents),
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                    label: const Text('Generar QR de evento'),
-                    style: FilledButton.styleFrom(
-                      foregroundColor: accent,
-                      backgroundColor: Colors.white,
-                      disabledForegroundColor: onAccent,
-                      disabledBackgroundColor: onAccent.withValues(alpha: 0.14),
-                      minimumSize: const Size(0, 48),
-                    ),
-                  ),
-                ],
-              ),
+            DashboardQrCard(
+              title: 'Generar QR de evento',
+              description: summary.qrEvents.isEmpty
+                  ? (hasData
+                      ? 'No hay eventos vigentes para generar un QR.'
+                      : 'Consulta la agenda para generar un QR.')
+                  : 'Crea y comparte el código del evento para registrar la asistencia de sus participantes.',
+              icon: Icons.qr_code_2_rounded,
+              action: 'Generar QR de evento',
+              onPressed: () => onSelectEvent(summary.qrEvents),
             ),
             const SizedBox(height: 18),
             Text('Resumen de hoy',

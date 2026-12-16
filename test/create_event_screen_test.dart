@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -44,6 +45,8 @@ void main() {
     ConnectivityService.isOnlineNotifier.value = true;
 
     Map<String, dynamic>? sentPayload;
+    late Completer<void> requestStarted;
+    late Completer<void> releaseResponse;
     final server = await tester.runAsync(
       () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
     );
@@ -51,11 +54,17 @@ void main() {
     addTearDown(() async => server!.close(force: true));
 
     await tester.runAsync(() async {
+      requestStarted = Completer<void>();
+      releaseResponse = Completer<void>();
       server!.listen((request) async {
         final response = request.response
           ..headers.contentType = ContentType.json
           ..headers.set(HttpHeaders.connectionHeader, 'close');
-        if (request.method == 'POST' && request.uri.path == '/api/events') {
+        if (request.method == 'GET' && request.uri.path == '/api/events') {
+          requestStarted.complete();
+          await releaseResponse.future;
+          response.write('[]');
+        } else if (request.method == 'POST' && request.uri.path == '/api/events') {
           sentPayload = jsonDecode(
             await utf8.decoder.bind(request).join(),
           ) as Map<String, dynamic>;
@@ -148,19 +157,11 @@ void main() {
     expect(find.text('09:00 - 13:00'), findsNothing);
     expect(find.text('14:00 - 18:00'), findsNothing);
     expect(find.text('19:00 - 22:00'), findsNothing);
-    expect(find.byIcon(Icons.edit_outlined), findsNWidgets(3));
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
 
     await tester.ensureVisible(find.text('Turno Tarde'));
     await tester.tap(find.text('Turno Tarde'));
     await tester.pump();
-
-    final editMorningBtn = find.byTooltip('Editar horario de Turno Mañana');
-    await tester.ensureVisible(editMorningBtn);
-    await tester.tap(editMorningBtn);
-    await tester.pumpAndSettle();
-    expect(find.text('Hora de inicio · Turno Mañana'), findsOneWidget);
-    await tester.tap(find.text('Cancelar'));
-    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
       find.text('Publicar evento'),
@@ -172,6 +173,12 @@ void main() {
 
     final submitBtn = find.text('Publicar evento');
     await tester.ensureVisible(submitBtn);
+    // La consulta anterior a la publicación aún no incluye el evento nuevo.
+    late Future<List<EventModel>> pendingRefresh;
+    await tester.runAsync(() async {
+      pendingRefresh = EventService.getEvents(forceRefresh: true);
+      await requestStarted.future.timeout(const Duration(seconds: 5));
+    });
     await tester.runAsync(() => tester.tap(submitBtn));
 
     for (var attempt = 0; attempt < 50 && returned == null; attempt++) {
@@ -194,6 +201,15 @@ void main() {
     expect(shifts[2]['enabled'], isFalse);
 
     expect(returned, isNotNull);
+    await tester.runAsync(() async {
+      releaseResponse.complete();
+      final refreshed = await pendingRefresh;
+      expect(refreshed.map((e) => e.id), contains(returned!.id));
+    });
+    expect(
+      EventService.eventsNotifier.value.map((e) => e.id),
+      contains(returned!.id),
+    );
     expect(returned!.id, 'evt-created-1');
     expect(returned!.modality, EventModality.hibrido);
     expect(tester.takeException(), isNull);

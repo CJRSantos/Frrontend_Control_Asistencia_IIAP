@@ -105,13 +105,13 @@ class QuickActionsService {
           ShortcutItem(
             type: actionSupervision,
             localizedTitle: user.isAdmin
-                ? 'Supervisión de Personal'
+                ? 'Usuarios'
                 : 'Horarios y Cuadrilla',
             icon: 'ic_shortcut_supervision',
           ),
-          const ShortcutItem(
+          ShortcutItem(
             type: actionMyAttendance,
-            localizedTitle: 'Mi Asistencia Hoy',
+            localizedTitle: user.isAdmin ? 'Asistencia de hoy' : 'Mi Asistencia Hoy',
             icon: 'ic_shortcut_attendance',
           ),
         ]);
@@ -189,8 +189,8 @@ class QuickActionsService {
       if (user?.role == UserRole.ADMIN_EVENTO) {
         // Pestaña Gestores (índice 2 en Admin de Eventos)
         HomeScreen.currentTabNotifier.value = 2;
-      } else if (user?.isAdmin == true || user?.role == UserRole.GESTOR_EVENTO) {
-        // Pestaña Personal (índice 3 en Admin/Gestor)
+      } else if (user?.isAdmin == true) {
+        // Pestaña Usuarios del administrador
         HomeScreen.currentTabNotifier.value = 3;
       } else {
         // Pestaña Asistencia (índice 2 en Supervisor/Usuario)

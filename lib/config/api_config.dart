@@ -133,9 +133,7 @@ class ApiConfig {
   static String get attendanceMyRecords => '$baseUrl/attendance/my-records';
   static String get attendanceToday => '$baseUrl/attendance/today';
   static String get attendanceAll => '$baseUrl/attendance/all';
-  static String get attendanceManualRecord => '$baseUrl/attendance/manual-record';
-  static String get attendanceCorrectJourney => '$baseUrl/attendance/correct-journey';
-  static String attendanceById(String id) => '$baseUrl/attendance/$id';
+  static String get attendanceRoster => '$baseUrl/attendance/daily-roster';
 
   static String get attendanceGenerateAssignmentQr => '$baseUrl/attendance/generate-assignment-qr';
   static String get attendanceScanAssignmentQr => '$baseUrl/attendance/scan-assignment-qr';
