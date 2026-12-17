@@ -88,7 +88,10 @@ class PdfReportService {
                         border: pw.Border.all(color: accentGreen, width: 0.8),
                       ),
                       child: pw.Text(
-                        'SEDE CENTRAL IQUITOS',
+                        (currentUser.officeLocation?.trim().isNotEmpty == true
+                                ? currentUser.officeLocation!.trim()
+                                : 'IIAP')
+                            .toUpperCase(),
                         style: pw.TextStyle(
                           color: primaryGreen,
                           fontSize: 8,

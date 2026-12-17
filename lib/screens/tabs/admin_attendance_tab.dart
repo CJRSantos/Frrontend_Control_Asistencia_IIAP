@@ -11,10 +11,8 @@ import '../../utils/responsive.dart';
 import '../../widgets/app_cached_avatar.dart';
 
 class AdminAttendanceTab extends StatefulWidget {
-  const AdminAttendanceTab(
-      {super.key, required this.active, required this.onBack});
+  const AdminAttendanceTab({super.key, required this.active});
   final bool active;
-  final VoidCallback onBack;
 
   @override
   State<AdminAttendanceTab> createState() => _AdminAttendanceTabState();
@@ -139,13 +137,15 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(children: [
-                        IconButton(
-                            tooltip: 'Volver',
-                            onPressed: widget.onBack,
-                            style: IconButton.styleFrom(backgroundColor: _soft),
-                            icon:
-                                const Icon(Icons.arrow_back_rounded, size: 19)),
-                        const Spacer(),
+                        const Expanded(
+                          child: Text(
+                            'Control de asistencia',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                         if (_data != null)
                           Semantics(
                               label:
@@ -358,7 +358,7 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
       decoration: _box(_surface, 20),
       child: Row(children: [
         AppCachedAvatar(
-            imageUrl: null,
+            imageUrl: entry.person.photoUrl,
             name: entry.person.fullName,
             size: 40,
             backgroundColor:

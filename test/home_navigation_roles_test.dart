@@ -25,6 +25,7 @@ void main() {
       email: '${role.name.toLowerCase()}@iiap.gob.pe',
       fullName: 'Usuario ${role.displayName}',
       role: role,
+      officeLocation: role == UserRole.ADMIN ? 'Sede Central IIAP - Iquitos' : null,
     );
     await StorageService.saveSession(token: 'mock-token', user: user);
     addTearDown(() async {
@@ -84,7 +85,20 @@ void main() {
     await pumpHomeForRole(tester, UserRole.ADMIN);
 
     expect(find.text('¡Hola, Admin IIAP!'), findsOneWidget);
+    expect(
+      find.text('Conectado al servidor ·\nSincronización activa'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('supervisar la asistencia institucional'),
+      findsOneWidget,
+    );
+    expect(find.text('Sede Central IIAP - Iquitos'), findsOneWidget);
+    expect(find.text('Turno'), findsOneWidget);
+    expect(find.text('Tiempo completo'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
     expect(find.text('Escanear QR Asistente'), findsNothing);
+    await tester.ensureVisible(find.text('Generar QR de Evento'));
     await tester.tap(find.text('Generar QR de Evento'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -118,12 +132,14 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('Admin opens the daily roster and returns to Home', (tester) async {
+  testWidgets('Admin opens the daily roster without a back arrow and returns via Inicio tab', (tester) async {
     await pumpHomeForRole(tester, UserRole.ADMIN);
     await tester.tap(find.text('Asistencia'));
     await tester.pumpAndSettle();
     expect(find.byType(AdminAttendanceTab), findsOneWidget);
-    await tester.tap(find.byTooltip('Volver'));
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+    expect(find.byTooltip('Volver'), findsNothing);
+    await tester.tap(find.text('Inicio'));
     await tester.pumpAndSettle();
     expect(find.byType(AdminAttendanceTab), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

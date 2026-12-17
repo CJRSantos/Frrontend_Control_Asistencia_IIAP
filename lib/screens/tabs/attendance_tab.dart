@@ -743,7 +743,12 @@ class _AttendanceTabState extends State<AttendanceTab> {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          'Sede Central · $shiftLabel',
+                          () {
+                            final office = StorageService.currentUser?.officeLocation?.trim();
+                            return (office != null && office.isNotEmpty)
+                                ? '$office · $shiftLabel'
+                                : shiftLabel;
+                          }(),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,

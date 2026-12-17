@@ -295,7 +295,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ? AdminAttendanceTab(
                     key: ValueKey('admin_attendance_${currentUser?.id}'),
                     active: _currentIndex == 2,
-                    onBack: _handleBackPress,
                   )
                 : const SizedBox.shrink(key: ValueKey('tab_attendance_placeholder')),
             _activatedTabs.contains(3)

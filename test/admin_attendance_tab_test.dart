@@ -168,13 +168,12 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
 
-    var back = false;
     Widget screen(bool active) => MaterialApp(
-        home: Scaffold(
-            body:
-                AdminAttendanceTab(active: active, onBack: () => back = true)));
+        home: Scaffold(body: AdminAttendanceTab(active: active)));
     await tester.runAsync(() => tester.pumpWidget(screen(true)));
     await waitFor('3 mostrados');
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+    expect(find.byTooltip('Volver'), findsNothing);
     expect(find.text('Asistencias'), findsNothing);
     expect(find.text('2  /  3'), findsOneWidget);
     expect(find.text('1'), findsNWidgets(3));
@@ -208,8 +207,7 @@ void main() {
     await tester.runAsync(() => tester.pumpWidget(screen(true)));
     await waitFor('2  /  2');
     expect(find.text('09:19'), findsOneWidget);
-    await tester.tap(find.byTooltip('Volver'));
-    expect(back, isTrue);
+    expect(find.byTooltip('Volver'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
