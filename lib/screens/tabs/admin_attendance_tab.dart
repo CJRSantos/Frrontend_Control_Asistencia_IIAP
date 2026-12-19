@@ -34,6 +34,11 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
   bool _loading = false;
   bool _exportingPdf = false;
   bool _foreground = true;
+  bool _showHistory = false;
+  List<AttendanceModel> _history = [];
+  bool _historyLoading = false;
+  String? _historyError;
+  String? _selectedMonth;
   static const _teal = Color(0xff004e4f);
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
   Color get _border =>
@@ -81,11 +86,23 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
     if (_loading) return;
     setState(() => _loading = true);
     try {
-      final next = await AttendanceService.getDailyRoster();
+      final results = await Future.wait([
+        AttendanceService.getDailyRoster().then<DailyRoster?>((v) => v),
+        AttendanceService.refreshAllRecordsFromServer()
+            .then<List<AttendanceModel>?>((v) => v)
+            .catchError((_) => null),
+      ]);
       if (!mounted) return;
+      final next = results[0] as DailyRoster?;
+      final nextHistory = results[1] as List<AttendanceModel>?;
       setState(() {
         _data = next;
         _error = null;
+        if (nextHistory != null) {
+          _history = List<AttendanceModel>.of(nextHistory)
+            ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+          _historyError = null;
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -102,6 +119,52 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _loadHistory() async {
+    if (_historyLoading) return;
+    setState(() {
+      _historyLoading = true;
+      if (_history.isEmpty) {
+        _history = List<AttendanceModel>.of(
+          AttendanceService.getCachedAllRecords(),
+        )..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      }
+    });
+    try {
+      final records = await AttendanceService.refreshAllRecordsFromServer();
+      if (!mounted) return;
+      setState(() {
+        _history = List<AttendanceModel>.of(records)
+          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+        _historyError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _historyError = error is ApiException
+            ? error.message
+            : 'No se pudo cargar el historial.';
+      });
+    } finally {
+      if (mounted) setState(() => _historyLoading = false);
+    }
+  }
+
+  static String _monthKey(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.year}-${local.month.toString().padLeft(2, '0')}';
+  }
+
+  static String _monthLabel(String ym) {
+    const months = [
+      'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+      'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic',
+    ];
+    final parts = ym.split('-');
+    if (parts.length != 2) return ym;
+    final m = int.tryParse(parts[1]) ?? 1;
+    return '${months[(m - 1).clamp(0, 11)]} ${parts[0]}';
   }
 
   @override
@@ -121,6 +184,22 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
     final lateCount =
         rows.where((e) => e.status == DailyStatus.lateArrival).length;
     final recorded = present + lateCount;
+    final months = _history
+        .map((r) => _monthKey(r.timestamp))
+        .toSet()
+        .toList()
+      ..sort((a, b) => b.compareTo(a));
+    final visibleHistory = _history.where((r) {
+      if (_selectedMonth != null && _monthKey(r.timestamp) != _selectedMonth) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      final hay = normalizeSearch(
+        '${r.userName ?? ''} ${r.userEmail ?? ''} ${r.userDocument ?? ''} ${r.observation ?? ''}',
+      );
+      return hay.contains(query);
+    }).toList();
+
     return SafeArea(
         child: ColoredBox(
       color: WallpaperService.currentWallpaper.hasWallpaper
@@ -131,15 +210,19 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
       child: Responsive.constrained(context,
           maxTabletWidth: 720,
           child: RefreshIndicator(
-            onRefresh: _load,
+            onRefresh: _showHistory ? _loadHistory : _load,
             color: _teal,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 22),
-              itemCount: visible.length + 1,
+              itemCount: (_showHistory ? visibleHistory.length : visible.length) + 1,
               itemBuilder: (context, index) {
-                if (index > 0) return _entry(visible[index - 1]);
+                if (index > 0) {
+                  return _showHistory
+                      ? _historyCard(visibleHistory[index - 1])
+                      : _entry(visible[index - 1]);
+                }
                 return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -158,12 +241,14 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                             ),
                           ),
                         ),
-                        if (_data != null) ...[
+                        if (_showHistory || _data != null) ...[
                           IconButton(
                             tooltip: 'Generar PDF',
                             onPressed: _exportingPdf
                                 ? null
-                                : () => _exportDailyPdf(visible, user),
+                                : () => _showHistory
+                                    ? _exportHistoryPdf(visibleHistory, user)
+                                    : _exportDailyPdf(visible, user),
                             icon: _exportingPdf
                                 ? const SizedBox(
                                     width: 18,
@@ -174,17 +259,129 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                                 : const Icon(Icons.picture_as_pdf_rounded),
                             color: _teal,
                           ),
-                          Semantics(
-                              label:
-                                  '$recorded de ${rows.length} personas con entrada',
-                              excludeSemantics: true,
-                              child: _badge('$recorded  /  ${rows.length}',
-                                  DailyStatus.present,
-                                  wide: true)),
+                          if (!_showHistory && _data != null)
+                            Semantics(
+                                label:
+                                    '$recorded de ${rows.length} personas con entrada',
+                                excludeSemantics: true,
+                                child: _badge('$recorded  /  ${rows.length}',
+                                    DailyStatus.present,
+                                    wide: true)),
                         ],
                       ]),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: _box(_soft, 26),
+                        child: Row(children: [
+                          Expanded(
+                            child: _pill(
+                              'Hoy',
+                              !_showHistory,
+                              () => setState(() => _showHistory = false),
+                              segment: true,
+                            ),
+                          ),
+                          Expanded(
+                            child: _pill(
+                              'Historial',
+                              _showHistory,
+                              () {
+                                setState(() => _showHistory = true);
+                                if (_history.isEmpty) _loadHistory();
+                              },
+                              segment: true,
+                            ),
+                          ),
+                        ]),
+                      ),
                       Divider(
                           height: 22, color: _border.withValues(alpha: 0.65)),
+                      if (_showHistory) ...[
+                        if (_historyError != null) ...[
+                          Text(_historyError!),
+                          TextButton(
+                            onPressed: _historyLoading ? null : _loadHistory,
+                            child: const Text('Reintentar'),
+                          ),
+                        ],
+                        if (_history.isEmpty && _historyLoading)
+                          const Padding(
+                            padding: EdgeInsets.all(36),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else ...[
+                          TextField(
+                            controller: _search,
+                            onChanged: (_) => setState(() {}),
+                            style: const TextStyle(fontSize: 14),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: true,
+                              fillColor: _surface,
+                              hintText: 'Nombre, correo o DNI',
+                              hintStyle: const TextStyle(fontSize: 13),
+                              prefixIcon:
+                                  const Icon(Icons.search_rounded, size: 19),
+                              prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 40, minHeight: 40),
+                              suffixIcon: _search.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Limpiar búsqueda',
+                                      icon: const Icon(Icons.close, size: 18),
+                                      onPressed: () => setState(_search.clear)),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 11, horizontal: 14),
+                              enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: BorderSide(color: _border)),
+                              focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: BorderSide(
+                                      color:
+                                          ThemeService.primaryColor(context))),
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Wrap(spacing: 5, runSpacing: 6, children: [
+                            _pill(
+                              'Todos',
+                              _selectedMonth == null,
+                              () => setState(() => _selectedMonth = null),
+                            ),
+                            for (final ym in months)
+                              _pill(
+                                _monthLabel(ym),
+                                _selectedMonth == ym,
+                                () => setState(() => _selectedMonth = ym),
+                              ),
+                          ]),
+                          const SizedBox(height: 18),
+                          Row(children: [
+                            const Expanded(
+                              child: Text(
+                                'Historial general',
+                                style: TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            Text(
+                              '${visibleHistory.length} ${visibleHistory.length == 1 ? 'registro' : 'registros'}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ]),
+                          const SizedBox(height: 10),
+                          if (visibleHistory.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 30),
+                              child: Text(
+                                'Sin registros históricos con estos filtros.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                        ],
+                      ] else ...[
                       if (_error != null) ...[
                         Text(_error!),
                         if (_data != null)
@@ -301,6 +498,7 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                                       ? 'No hay personas en este grupo.'
                                       : 'No hay coincidencias con estos filtros.',
                                   textAlign: TextAlign.center)),
+                      ],
                       ],
                     ]);
               },
@@ -433,6 +631,137 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
         ]),
       ]),
     );
+  }
+
+  Widget _historyCard(AttendanceModel record) {
+    final local = record.timestamp.toLocal();
+    final dateStr =
+        '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+    final timeStr =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    final status = switch (record.status) {
+      AttendanceStatus.LATE => DailyStatus.lateArrival,
+      _ => DailyStatus.present,
+    };
+    final name = (record.userName != null && record.userName!.trim().isNotEmpty)
+        ? record.userName!.trim()
+        : (record.userEmail ?? record.userId);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: _box(_surface, 20),
+      child: Row(children: [
+        AppCachedAvatar(
+          imageUrl: null,
+          name: name,
+          size: 40,
+          backgroundColor: ThemeService.containerColor(context),
+          textColor: ThemeService.primaryColor(context),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 5),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xffecefee),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${record.type.label} · ${record.shift.label}',
+                      style: const TextStyle(
+                        color: Color(0xff143839),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Text(dateStr, style: const TextStyle(fontSize: 12)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(
+            timeStr,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 5),
+          _badge(record.status.label, status),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> _exportHistoryPdf(
+    List<AttendanceModel> records,
+    UserModel? currentUser,
+  ) async {
+    final user = currentUser ?? StorageService.currentUser;
+    if (user == null || _exportingPdf) return;
+    if (records.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No hay registros históricos para generar el PDF.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _exportingPdf = true);
+    try {
+      final scope = _selectedMonth != null
+          ? 'Historial ${_monthLabel(_selectedMonth!)}'
+          : 'Historial general';
+      final built = await PdfReportService.buildReportDocument(
+        records: records,
+        currentUser: user,
+        dateFilter: _selectedMonth,
+        reportScope: scope,
+      );
+      if (!mounted) return;
+      final savedName = await PdfPreviewScreen.show(
+        context,
+        document: built.document,
+        fileName: built.fileName,
+        title: 'Reporte de Asistencia',
+      );
+      if (mounted && savedName != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PDF guardado: $savedName')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al generar PDF: $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exportingPdf = false);
+    }
   }
 
   Future<void> _exportDailyPdf(
