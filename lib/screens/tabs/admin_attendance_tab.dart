@@ -190,6 +190,9 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
         .toList()
       ..sort((a, b) => b.compareTo(a));
     final visibleHistory = _history.where((r) {
+      if (user != null && r.userId == user.id) {
+        return false;
+      }
       if (_selectedMonth != null && _monthKey(r.timestamp) != _selectedMonth) {
         return false;
       }
@@ -246,9 +249,8 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                             tooltip: 'Generar PDF',
                             onPressed: _exportingPdf
                                 ? null
-                                : () => _showHistory
-                                    ? _exportHistoryPdf(visibleHistory, user)
-                                    : _exportDailyPdf(visible, user),
+                                : () => _onExportPdfPressed(
+                                    visible, visibleHistory, user),
                             icon: _exportingPdf
                                 ? const SizedBox(
                                     width: 18,
@@ -711,6 +713,70 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
         ]),
       ]),
     );
+  }
+
+  Future<void> _onExportPdfPressed(
+    List<DailyEntry> visible,
+    List<AttendanceModel> visibleHistory,
+    UserModel? currentUser,
+  ) async {
+    if (_showHistory) {
+      await _exportHistoryPdf(visibleHistory, currentUser);
+      return;
+    }
+
+    final scope = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _surface,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  'Generar reporte PDF',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.groups_rounded),
+                title: const Text('Todo el historial (Supervisores y usuarios)'),
+                subtitle: const Text('Incluye todas las asistencias registradas'),
+                onTap: () => Navigator.pop(sheetContext, 'history'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.today_rounded),
+                title: const Text('Solo asistencias de hoy'),
+                subtitle: const Text('Solo las marcaciones del día actual'),
+                onTap: () => Navigator.pop(sheetContext, 'daily'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (scope == null || !mounted) return;
+
+    if (scope == 'daily') {
+      await _exportDailyPdf(visible, currentUser);
+      return;
+    }
+
+    if (_history.isEmpty) {
+      await _loadHistory();
+      if (!mounted) return;
+      final refreshed = _history
+          .where((r) => currentUser == null || r.userId != currentUser.id)
+          .toList();
+      await _exportHistoryPdf(refreshed, currentUser);
+      return;
+    }
+
+    await _exportHistoryPdf(visibleHistory, currentUser);
   }
 
   Future<void> _exportHistoryPdf(

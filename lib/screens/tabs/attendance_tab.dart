@@ -591,21 +591,13 @@ class _AttendanceTabState extends State<AttendanceTab> {
           fullName: 'Colaborador',
           role: UserRole.USER,
         );
-    final subtitle = effectiveUser.position?.isNotEmpty == true
-        ? effectiveUser.position!
-        : effectiveUser.role.displayName;
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       decoration: BoxDecoration(
         color: _cardBg(context),
         border: Border(bottom: BorderSide(color: _cardBorder(context))),
       ),
-      child: DashboardUserHeader(
-        user: effectiveUser,
-        subtitle: subtitle,
-        offlineLabel: 'Offline',
-      ),
+      child: DashboardUserHeader(user: effectiveUser),
     );
   }
 
