@@ -364,7 +364,7 @@ class _EventAdminEventsTabState extends State<EventAdminEventsTab> {
       onChanged: (value) => setState(() => _query = value),
       style: TextStyle(color: titleColor, fontSize: 13.5),
       decoration: InputDecoration(
-        hintText: 'Buscar evento por nombre o sede...',
+        hintText: 'Buscar evento por nombre o lugar...',
         hintStyle: TextStyle(color: mutedColor, fontSize: 13.5),
         prefixIcon: Icon(Icons.search_rounded, color: mutedColor, size: 20),
         suffixIcon: _query.isNotEmpty

@@ -50,9 +50,9 @@ void main() {
     expect(ThemeService.themeModeNotifier.value, ThemeMode.dark);
   });
 
-  testWidgets('Profile office modal loads real offices from API, handles error/empty, and persists to backend', (tester) async {
+  testWidgets('Profile offers only central offices and persists the code and modality', (tester) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 960);
+    tester.view.physicalSize = const Size(320, 740);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
 
@@ -76,7 +76,6 @@ void main() {
     );
     await StorageService.saveSession(token: 'test-token', user: user);
 
-    int officesCallCount = 0;
     Map<String, dynamic>? savedPatchBody;
 
     final server = await tester.runAsync(
@@ -94,28 +93,6 @@ void main() {
         if (request.method == 'GET' && request.uri.path == '/api/auth/me') {
           response.statusCode = 200;
           response.write(jsonEncode(user.toJson()));
-        } else if (request.method == 'GET' && request.uri.path == '/api/users/offices') {
-          officesCallCount++;
-          if (officesCallCount == 1) {
-            response.statusCode = 500;
-            response.write(jsonEncode({'message': 'Error de prueba'}));
-          } else {
-            response.statusCode = 200;
-            response.write(jsonEncode([
-              {
-                'id': 'off-1',
-                'code': 'IIAP-IQUITOS-CENTRAL',
-                'name': 'Sede Central IIAP - Iquitos',
-                'city': 'Iquitos',
-              },
-              {
-                'id': 'off-2',
-                'code': 'IIAP-IQUITOS-OGTI',
-                'name': 'OGTI - Oficina de Tecnologías de la Información',
-                'city': 'Iquitos',
-              },
-            ]));
-          }
         } else if (request.method == 'PATCH' && request.uri.path == '/api/users/me') {
           savedPatchBody = jsonDecode(
             await utf8.decoder.bind(request).join(),
@@ -142,61 +119,61 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    // No deben existir oficinas de ejemplo hardcodeadas
-    expect(find.textContaining('Oficina Central - Piso 4'), findsNothing);
+    await tester.ensureVisible(find.text('Área / Oficina').first);
+    await tester.tap(find.text('Área / Oficina').first);
+    await tester.pumpAndSettle();
     expect(find.text('Seleccionar oficina'), findsOneWidget);
-
-    // Abrir modal -> primer intento falla (500) -> aparece estado de error y Reintentar
-    await tester.tap(find.text('Oficina'));
+    expect(find.text('Área y modalidad de trabajo'), findsOneWidget);
+    expect(find.text('Área / Oficina'), findsNWidgets(2));
+    final field = find.byType(DropdownButtonFormField<String>);
+    final dropdown = tester.widget<DropdownButton<String>>(
+        find.descendant(of: field, matching: find.byType(DropdownButton<String>)));
+    expect(dropdown.value, isNull);
+    expect(dropdown.items!.map((item) => item.value), [
+      'GESCON', 'OGA / OA', 'OPP', 'OAJ', 'OCI', 'OCT', 'OGTI / TI',
+      'DBIO', 'BOSQUES', 'SOCIODIVERSIDAD', 'PE / GG',
+    ]);
+    await tester.tap(field);
     await tester.pumpAndSettle();
-    for (var i = 0; i < 20 && find.text('Reintentar').evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await tester.pump();
-    }
-    expect(find.text('Reintentar'), findsOneWidget);
-
-    // Reintentar -> carga oficinas reales desde API
-    await tester.tap(find.text('Reintentar'));
-    await tester.pump();
-    for (var i = 0; i < 30 && find.text('Selecciona una oficina').evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await tester.pump();
-    }
-    expect(find.text('Selecciona una oficina'), findsOneWidget);
-
-    // Abrir desplegable y elegir oficina real
-    await tester.tap(find.text('Selecciona una oficina'));
+    await tester.tap(find.text('GESCON – Gestión de la Información Científica').last);
     await tester.pumpAndSettle();
-    expect(find.text('Sede Central IIAP - Iquitos'), findsWidgets);
-    expect(find.text('Oficina Central - Piso 4'), findsNothing);
-    await tester.tap(find.text('OGTI - Oficina de Tecnologías de la Información').last);
-    await tester.pumpAndSettle();
+    expect(tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Guardar')).onPressed, isNull);
 
     // Elegir modalidad Remoto y guardar
     await tester.tap(find.text('Remoto'));
     await tester.pump();
     await tester.runAsync(() => tester.tap(find.text('Guardar')));
-    for (var i = 0; i < 40 && savedPatchBody == null; i++) {
+    for (var i = 0; i < 80 && find.byType(Dialog).evaluate().isNotEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
     }
+    expect(find.byType(Dialog), findsNothing);
     await tester.pumpAndSettle();
 
     expect(savedPatchBody, isNotNull);
     expect(
       savedPatchBody!['office_location'],
-      'OGTI - Oficina de Tecnologías de la Información',
+      'GESCON',
     );
     expect(savedPatchBody!['work_modality'], 'Remoto');
     expect(
       StorageService.currentUser?.officeLocation,
-      'OGTI - Oficina de Tecnologías de la Información',
+      'GESCON',
     );
     expect(StorageService.currentUser?.workModality, 'Remoto');
     expect(
-      find.text('OGTI - Oficina de Tecnologías de la Información · Remoto'),
+      find.text('GESCON · Remoto'),
       findsOneWidget,
     );
+    await tester.tap(find.text('Área / Oficina').first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<String>>(find.descendant(
+        of: field, matching: find.byType(DropdownButton<String>))).value, 'GESCON');
+    expect(tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Guardar')).onPressed, isNotNull);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -287,10 +264,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.runAsync(() => tester.tap(find.text('Guardar')));
-    for (var i = 0; i < 40 && savedPatchBody == null; i++) {
+    for (var i = 0; i < 80 && find.byType(Dialog).evaluate().isNotEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
     }
+    expect(find.byType(Dialog), findsNothing);
     await tester.pumpAndSettle();
 
     expect(savedPatchBody, isNotNull);

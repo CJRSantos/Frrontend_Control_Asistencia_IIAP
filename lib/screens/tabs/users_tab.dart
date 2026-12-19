@@ -8,6 +8,7 @@ import '../../services/theme_service.dart';
 import '../../services/users_service.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_cached_avatar.dart';
+import '../../widgets/dashboard_user_header.dart';
 
 const _roles = {
   UserRole.USER: 'Colaborador',
@@ -68,14 +69,14 @@ class _UsersTabState extends State<UsersTab> {
   }
 
   Future<void> _assign(UserModel user, UserRole? role) async {
-    if (role == null || role == user.role || _saving != null || _loading) {
+    if (role == null || role == user.assignedRole || _saving != null || _loading) {
       return;
     }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         content: Text(
-            '¿Cambiar el rol de ${user.fullName} de ${_roles[user.role]} a ${_roles[role]}?'),
+            '¿Cambiar el rol de ${user.fullName} de ${_roles[user.assignedRole] ?? 'sin asignar'} a ${_roles[role]}?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -90,7 +91,7 @@ class _UsersTabState extends State<UsersTab> {
     setState(() => _saving = user.id);
     try {
       final saved = await UsersService.assignRole(user.id, role);
-      if (saved.id != user.id || saved.role != role) {
+      if (saved.id != user.id || saved.assignedRole != role) {
         throw ApiException('El servidor no confirmó el cambio de rol.');
       }
       if (!mounted) return;
@@ -120,15 +121,19 @@ class _UsersTabState extends State<UsersTab> {
     final onAccent = ThemeService.onPrimaryColor(context);
     final query = normalizeSearch(_search.text);
     final matches = _users
+        .map((user) => user.id == operator.id
+            ? user.copyWith(
+                officeLocation: operator.officeLocation,
+                workModality: operator.workModality,
+              )
+            : user)
         .where((u) =>
             query.isEmpty ||
-            normalizeSearch([u.fullName, u.email, u.officeLocation, u.office]
-                    .whereType<String>()
-                    .join(' '))
+            normalizeSearch('${u.fullName} ${u.email} ${u.officeSearch}')
                 .contains(query))
         .toList();
     final visible =
-        matches.where((u) => _filter == null || u.role == _filter).toList();
+        matches.where((u) => _filter == null || u.assignedRole == _filter).toList();
     final filters = <UserRole?>[
       null,
       UserRole.USER,
@@ -155,11 +160,16 @@ class _UsersTabState extends State<UsersTab> {
               return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    DashboardUserHeader(
+                      user: operator,
+                      subtitle: operator.role.displayName,
+                    ),
+                    const SizedBox(height: 14),
                     TextField(
                       controller: _search,
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
-                        hintText: 'Nombre, correo o sede',
+                        hintText: 'Nombre, correo o área / oficina',
                         hintStyle: const TextStyle(fontSize: 13),
                         prefixIcon: const Icon(Icons.search_rounded, size: 21),
                         suffixIcon: query.isEmpty
@@ -235,8 +245,7 @@ class _UsersTabState extends State<UsersTab> {
         user.role == UserRole.SUPERADMIN ||
         !user.isActive;
     final detail = [
-      user.officeLocation ?? user.office,
-      user.workModality,
+      user.officeSummary,
       if (!user.isActive) 'Inactivo'
     ].whereType<String>().where((v) => v.trim().isNotEmpty).join(' · ');
     return Container(
@@ -278,7 +287,7 @@ class _UsersTabState extends State<UsersTab> {
                         ? const Color(0xff20bf80).withValues(alpha: 0.22)
                         : accent.withValues(alpha: 0.11),
                     borderRadius: BorderRadius.circular(18)),
-                child: Text(_roles[user.role]!,
+                child: Text(_roles[user.assignedRole] ?? 'Sin asignar',
                     style: const TextStyle(
                         fontSize: 11, fontWeight: FontWeight.w600)),
               )),
@@ -307,7 +316,8 @@ class _UsersTabState extends State<UsersTab> {
                               color: ThemeService.cardBorder(context))),
                       child: DropdownButtonHideUnderline(
                           child: DropdownButton<UserRole>(
-                        value: user.role,
+                        value: user.assignedRole,
+                        hint: const Text('Seleccionar'),
                         isDense: true,
                         isExpanded: true,
                         icon: Icon(

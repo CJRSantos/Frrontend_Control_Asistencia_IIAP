@@ -116,7 +116,6 @@ class ApiConfig {
   static String get appPackageNameIos => envAppPackageNameIos;
 
   static String get usersMe => '$baseUrl/users/me';
-  static String get usersOffices => '$baseUrl/users/offices';
   static String get usersAll => '$baseUrl/users';
   static String get usersSupervisors => '$baseUrl/users/supervisors';
   static String userById(String id) => '$baseUrl/users/$id';

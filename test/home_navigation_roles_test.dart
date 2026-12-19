@@ -1,4 +1,5 @@
 import 'package:control_asistencia/models/user_model.dart';
+import 'package:control_asistencia/widgets/dashboard_user_header.dart';
 import 'package:control_asistencia/screens/home_screen.dart';
 import 'package:control_asistencia/screens/tabs/admin_attendance_tab.dart';
 import 'package:control_asistencia/screens/events/event_qr_generator_screen.dart';
@@ -27,7 +28,7 @@ void main() {
       email: '${role.name.toLowerCase()}@iiap.gob.pe',
       fullName: 'Usuario ${role.displayName}',
       role: role,
-      officeLocation: role == UserRole.ADMIN ? 'Sede Central IIAP - Iquitos' : null,
+      officeLocation: 'SOCIODIVERSIDAD',
     );
     await StorageService.saveSession(token: 'mock-token', user: user);
     addTearDown(() async {
@@ -39,6 +40,22 @@ void main() {
       const MaterialApp(home: HomeScreen()),
     );
     await tester.pump();
+  }
+
+  for (final role in UserRole.values) {
+    testWidgets('${role.name} reflects office changes in home and events', (tester) async {
+      await pumpHomeForRole(tester, role);
+      expect(find.textContaining('SOCIODIVERSIDAD'), findsWidgets);
+      final user = StorageService.currentUser!;
+      await StorageService.updateCurrentUser(user.copyWith(officeLocation: 'OA'));
+      await tester.pump();
+      expect(find.textContaining('OGA / OA'), findsWidgets);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Eventos'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('OGA / OA'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
 
   testWidgets(
@@ -113,7 +130,7 @@ void main() {
       find.textContaining('Supervisa la asistencia institucional'),
       findsOneWidget,
     );
-    expect(find.text('Sede Central IIAP - Iquitos'), findsOneWidget);
+    expect(find.text('SOCIODIVERSIDAD'), findsOneWidget);
     expect(find.text('Turno'), findsOneWidget);
     expect(find.text('Tiempo completo'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
@@ -157,6 +174,8 @@ void main() {
     await tester.tap(find.text('Asistencia'));
     await tester.pumpAndSettle();
     expect(find.byType(AdminAttendanceTab), findsOneWidget);
+    expect(find.descendant(of: find.byType(AdminAttendanceTab),
+        matching: find.byType(DashboardUserHeader)), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
     expect(find.byTooltip('Volver'), findsNothing);
     await tester.tap(find.text('Inicio'));

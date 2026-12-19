@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:control_asistencia/config/api_config.dart';
 import 'package:control_asistencia/models/user_model.dart';
+import 'package:control_asistencia/widgets/dashboard_user_header.dart';
 import 'package:control_asistencia/screens/tabs/users_tab.dart';
 import 'package:control_asistencia/services/storage_service.dart';
 import 'package:flutter/material.dart';
@@ -53,7 +54,7 @@ void main() {
               'id': 'employee',
               'full_name': 'Lucía Paredes',
               'role': 'EMPLOYEE',
-              'office_location': 'Sede Norte',
+              'office_location': 'OGTI / TI',
               'email': 'lp@example.com'
             },
           ]));
@@ -90,11 +91,13 @@ void main() {
     await tester.runAsync(() =>
         tester.pumpWidget(const MaterialApp(home: Scaffold(body: UsersTab()))));
     await waitFor(find.text('Lucía Paredes'));
+    expect(find.widgetWithText(DashboardUserHeader, 'Admin de prueba'),
+        findsOneWidget);
     expect(find.text('Usuarios'), findsNothing);
     expect(find.text('Todos (2)'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Colaborador'));
     await tester.pumpAndSettle();
-    expect(find.text('Admin de prueba'), findsNothing);
+    expect(find.text('Admin de prueba'), findsOneWidget);
     await tester.tap(find.text('Todos (2)'));
     await tester.pumpAndSettle();
     expect(
@@ -103,11 +106,11 @@ void main() {
                 find.byType(DropdownButton<UserRole>).first)
             .onChanged,
         isNull);
-    for (final q in ['norte', 'lucia', 'lp@']) {
+    for (final q in ['ogti', 'tecnologias', 'lucia', 'lp@']) {
       await tester.enterText(find.byType(TextField), q);
       await tester.pump();
       expect(find.text('Lucía Paredes'), findsOneWidget);
-      expect(find.text('Admin de prueba'), findsNothing);
+      expect(find.text('Admin de prueba'), findsOneWidget);
     }
     await tester.tap(find.byType(DropdownButton<UserRole>));
     await tester.pumpAndSettle();

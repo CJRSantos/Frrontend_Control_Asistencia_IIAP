@@ -131,7 +131,7 @@ void main() {
                 'id': 'a',
                 'full_name': 'Mateo Vargas',
                 'role': 'SUPERVISOR',
-                'office_location': 'Oficina Central',
+                'office_location': 'DBIO',
                 'check_in': '2026-12-15T13:48:00Z',
                 'status': 'ON_TIME'
               },
@@ -139,7 +139,7 @@ void main() {
                 'id': 'b',
                 'full_name': 'Andrés Mendoza',
                 'role': 'EMPLOYEE',
-                'office_location': 'Sede Sur',
+                'office_location': 'OPP',
                 'check_in': '2026-12-15T14:16:00Z',
                 'status': 'LATE'
               },
@@ -147,7 +147,7 @@ void main() {
                 'id': 'c',
                 'full_name': 'Diego Castro',
                 'role': 'EMPLOYEE',
-                'office_location': 'Oficina Central',
+                'office_location': 'DBIO',
                 'check_in': marked ? '2026-12-15T14:19:00Z' : null,
                 'status': marked ? 'LATE' : null
               },
@@ -192,7 +192,7 @@ void main() {
     expect(find.text('Andrés Mendoza'), findsNothing);
     await tester.tap(find.text('Todos').last);
     await tester.pumpAndSettle();
-    for (final query in ['andres', 'sur']) {
+    for (final query in ['andres', 'opp', 'planeamiento']) {
       await tester.enterText(find.byType(TextField), query);
       await tester.pump();
       expect(find.text('Andrés Mendoza'), findsOneWidget);

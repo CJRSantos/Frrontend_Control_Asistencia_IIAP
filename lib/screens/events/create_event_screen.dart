@@ -49,7 +49,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   late final TextEditingController _descriptionController;
   late final TextEditingController _locationController;
 
-  late EventModality _modality;
+  EventModality? _modality;
   late DateTime _eventDate;
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
@@ -68,9 +68,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     _descriptionController =
         TextEditingController(text: edit?.description ?? '');
     _locationController = TextEditingController(text: edit?.location ?? '');
-    _modality = edit?.modality ??
-        edit?.displayModality ??
-        EventModality.presencial;
+    _modality = edit?.modality ?? edit?.displayModality;
     _eventImageUrl = edit?.imageUrl;
     _requiresAttendance = edit?.requiresAttendance ?? true;
 
@@ -387,6 +385,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       return;
     }
     if (!_formKey.currentState!.validate()) return;
+    final modality = _modality;
+    if (modality == null) {
+      _showMessage('Selecciona una modalidad.', isError: true);
+      return;
+    }
 
     if (_toMinutes(_endTime) <= _toMinutes(_startTime)) {
       _showMessage(
@@ -447,7 +450,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           title: _titleController.text.trim(),
           description: _descriptionController.text.trim(),
           location: _locationController.text.trim(),
-          modality: _modality,
+          modality: modality,
           startDate: start,
           endDate: end,
           requiresAttendance: _requiresAttendance,
@@ -466,7 +469,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           startDate: start,
           endDate: end,
           type: EventType.INSTITUCIONAL,
-          modality: _modality,
+          modality: modality,
           requiresAttendance: _requiresAttendance,
           shifts: serializedShifts,
           imageUrl: _eventImageUrl,
@@ -910,6 +913,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           ),
           const SizedBox(height: 12),
           _fieldLabel('Modalidad', mutedColor),
+          if (_modality == null) _fieldLabel('Seleccionar', mutedColor),
           Row(
             children: [
               for (var i = 0; i < EventModality.values.length; i++) ...[

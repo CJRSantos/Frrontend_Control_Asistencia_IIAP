@@ -190,9 +190,9 @@ class _DashboardTabState extends State<DashboardTab> {
     );
   }
 
-  void _openEventAdminQr(BuildContext context, {String? initialEventId}) {
+  void _openEventAdminQr(BuildContext context) {
     Navigator.of(context).push(
-      _fastRoute(EventQrGeneratorScreen(initialEventId: initialEventId)),
+      _fastRoute(const EventQrGeneratorScreen()),
     );
   }
 
@@ -280,10 +280,7 @@ class _DashboardTabState extends State<DashboardTab> {
                               events: events,
                               now: DateTime.now(),
                               onAvatarTap: () => _openPhotoViewer(user),
-                              onSelectEvent: (eligible) => _openEventAdminQr(
-                                context,
-                                initialEventId: eligible.firstOrNull?.id,
-                              ),
+                              onSelectEvent: (_) => _openEventAdminQr(context),
                             );
                           } else if (user.isAdmin) {
                             dashboardContent = _buildGeneralAdminDashboard(context, user);
@@ -326,7 +323,7 @@ class _DashboardTabState extends State<DashboardTab> {
   String _userOfficeLabel(UserModel user) {
     final location = user.officeLocation?.trim();
     if (location != null && location.isNotEmpty) return location;
-    return 'Sin sede asignada';
+    return 'Sin área asignada';
   }
 
   // ===========================================================================
@@ -696,7 +693,7 @@ class _DashboardTabState extends State<DashboardTab> {
                   ),
                 ),
               ),
-              Text(user.office.isNotEmpty ? user.office : (user.position?.isNotEmpty == true ? user.position! : 'Colaborador'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedColor, fontSize: 12)),
+              Text(user.headerSubtitle(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedColor, fontSize: 12)),
             ])),
             ValueListenableBuilder<bool>(valueListenable: ConnectivityService.isOnlineNotifier, builder: (context, online, _) => Container(
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),

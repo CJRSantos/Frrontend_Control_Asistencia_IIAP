@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
+import '../models/office_catalog.dart';
 
 class StorageService {
   static const String _keyToken = 'auth_token';
@@ -36,6 +37,29 @@ class StorageService {
       _cachedToken != null &&
       _cachedToken!.isNotEmpty;
 
+  // Migrate the old profile-only preferences into the shared session.
+  static Future<UserModel> _storeUser(SharedPreferences prefs, UserModel user) async {
+    final areaKey = 'office_location_${user.id}';
+    final modalityKey = 'office_modality_${user.id}';
+    final area = user.officeLocation ?? officeCode(prefs.get(areaKey));
+    final modality = user.workModality ?? modalityName(prefs.get(modalityKey));
+    final merged = area == user.officeLocation && modality == user.workModality
+        ? user
+        : user.copyWith(officeLocation: area, workModality: modality);
+    await prefs.setString(_keyUserData, jsonEncode(merged.toJson()));
+    if (area != null) {
+      await prefs.setString(areaKey, area);
+    } else if (prefs.containsKey(areaKey)) {
+      await prefs.remove(areaKey);
+    }
+    if (modality != null) {
+      await prefs.setString(modalityKey, modality);
+    } else if (prefs.containsKey(modalityKey)) {
+      await prefs.remove(modalityKey);
+    }
+    return merged;
+  }
+
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString(_keyToken);
@@ -45,7 +69,7 @@ class StorageService {
     if (userJson != null && userJson.isNotEmpty) {
       try {
         final map = jsonDecode(userJson) as Map<String, dynamic>;
-        final user = UserModel.fromJson(map);
+        final user = await _storeUser(prefs, UserModel.fromJson(map));
         currentUserNotifier.value = user;
         isAuthenticatedNotifier.value = (token != null && token.isNotEmpty);
       } catch (e) {
@@ -74,7 +98,7 @@ class StorageService {
       final map = jsonDecode(payloadString) as Map<String, dynamic>;
       final sub = map['sub']?.toString() ?? '';
       final email = map['email']?.toString() ?? '';
-      final role = UserRole.fromString(map['role']?.toString());
+      final role = UserRole.tryParse(map['role']?.toString());
       final fullName = map['full_name']?.toString() ?? map['name']?.toString() ?? (email.isNotEmpty ? email.split('@').first : 'Usuario');
       if (sub.isNotEmpty) {
         return UserModel(
@@ -122,7 +146,7 @@ class StorageService {
     _cachedToken = token;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyToken, token);
-    await prefs.setString(_keyUserData, jsonEncode(user.toJson()));
+    user = await _storeUser(prefs, user);
 
     if (email != null && email.isNotEmpty) {
       await prefs.setString(_keySavedEmail, email.trim().toLowerCase());
@@ -137,7 +161,7 @@ class StorageService {
 
   static Future<void> updateCurrentUser(UserModel user) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyUserData, jsonEncode(user.toJson()));
+    user = await _storeUser(prefs, user);
     currentUserNotifier.value = user;
   }
 

@@ -124,8 +124,8 @@ class EventAdminHome extends StatelessWidget {
                         child: Text(
                           summary.venue ??
                               (hasData
-                                  ? 'Sin sede registrada hoy'
-                                  : 'Sede sin confirmar'),
+                                  ? 'Sin lugar registrado hoy'
+                                  : 'Lugar sin confirmar'),
                           style: TextStyle(color: muted, fontSize: 12),
                         ),
                       ),
@@ -214,7 +214,7 @@ class EventAdminHome extends StatelessWidget {
       venue: switch (venues.length) {
         0 => null,
         1 => venues.first,
-        _ => '${venues.length} sedes de eventos hoy',
+        _ => '${venues.length} lugares de eventos hoy',
       },
       qrEvents: EventQrCode.eligibleEvents(events, user, now),
     );

@@ -67,6 +67,12 @@ void main() {
         event('cancelled', 'Cancelado', EventModality.presencial, 2)
             .copyWith(status: EventStatus.CANCELLED),
       ];
+      await tester.pumpWidget(const MaterialApp(home: EventQrGeneratorScreen()));
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text('Seleccionar'), findsOneWidget);
+      expect(find.byType(QrImageView), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+
       await tester.pumpWidget(const MaterialApp(
         home: EventQrGeneratorScreen(initialEventId: 'hybrid'),
       ));
@@ -147,7 +153,7 @@ void main() {
       final longEvent = virtual.copyWith(
         title:
             'Jornada institucional de capacitación y evaluación de asistentes',
-        location: 'Auditorio de la sede principal de la Amazonía Peruana',
+        location: 'Auditorio de conferencias del IIAP en la Amazonía Peruana',
       );
       EventService.eventsNotifier.value = [longEvent];
       await tester.pumpWidget(MaterialApp(

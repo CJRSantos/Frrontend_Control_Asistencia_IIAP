@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../models/event_model.dart';
+import '../../models/office_catalog.dart';
 import '../../models/user_model.dart';
 import '../../services/connectivity_service.dart';
 import '../../services/event_qr_code.dart';
@@ -45,11 +46,12 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   List<EventModel> get _events {
     final user = _operator;
     if (user == null) return const [];
+    final seen = <String>{};
     return EventQrCode.eligibleEvents(
       EventService.eventsNotifier.value,
       user,
       DateTime.now(),
-    );
+    ).where((event) => selectionValue(event.id) != null && seen.add(event.id)).toList();
   }
 
   EventModel? _selectedFrom(List<EventModel> events) =>
@@ -58,7 +60,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedId = widget.initialEventId ?? _events.firstOrNull?.id;
+    _selectedId = selectionValue(widget.initialEventId);
     EventService.eventsNotifier.addListener(_syncSelection);
     StorageService.currentUserNotifier.addListener(_syncSelection);
     ConnectivityService.isOnlineNotifier.addListener(_connectionChanged);
@@ -108,19 +110,15 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
 
   void _syncSelection({bool refreshCount = false}) {
     final events = _events;
-    final previous = _selectedId;
-    final next = _selectedFrom(events)?.id ?? events.firstOrNull?.id;
+    final next = _selectedFrom(events)?.id;
     setState(() {
-      if (next != null && next != previous) {
-        _selectedId = next;
-        _confirmedCountId = null;
-        _code = EventQrCode();
-      } else if (DateTime.now().difference(_code.issuedAt) >= _rotation) {
+      if (next == null) _confirmedCountId = null;
+      if (DateTime.now().difference(_code.issuedAt) >= _rotation) {
         _code = EventQrCode();
       }
     });
     if (next != null &&
-        (refreshCount || next != previous || _confirmedCountId == null)) {
+        (refreshCount || _confirmedCountId == null)) {
       _refreshAttendees(next);
     }
   }
@@ -314,9 +312,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
                               ),
                             ),
                         ],
-                        hint: Text(_loadingEvents
-                            ? 'Cargando eventos…'
-                            : 'Selecciona un evento'),
+                        hint: const Text('Seleccionar'),
                         decoration: InputDecoration(
                           prefixIcon: Icon(Icons.event_outlined, color: accent),
                           filled: true,
@@ -346,9 +342,9 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
                             events.isEmpty || _sharing ? null : _selectEvent,
                       ),
                       const SizedBox(height: 20),
-                      if (event == null)
+                      if (events.isEmpty)
                         _emptyCard(context, canAccess: canAccess)
-                      else ...[
+                      else if (event != null) ...[
                         _qrCard(context, event, payload!),
                         const SizedBox(height: 18),
                         _attendeesCard(context, event),

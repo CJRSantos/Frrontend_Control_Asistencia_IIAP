@@ -240,11 +240,9 @@ class _EventsListScreenState extends State<EventsListScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     const darkSlate = Color(0xFF0F172A);
     final name = user?.fullName ?? 'Colaborador';
-    final position = user?.role == UserRole.GESTOR_EVENTO
-        ? 'Gestor de Eventos'
-        : user?.position?.isNotEmpty == true
-            ? user!.position!
-            : (user?.role.displayName ?? 'Colaborador');
+    final position = user?.headerSubtitle(
+        user.role == UserRole.GESTOR_EVENTO ? 'Gestor de Eventos' : null) ??
+        'Colaborador';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),

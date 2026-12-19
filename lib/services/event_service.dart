@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import '../models/event_model.dart';
+import '../models/office_catalog.dart';
 import '../models/user_model.dart';
 import 'api_client.dart';
 import 'storage_service.dart';
@@ -797,6 +798,8 @@ class EventService {
           403);
     }
 
+    gender = selectionValue(gender);
+    shift = selectionValue(shift);
     final body = {
       'user_name': fullName.trim(),
       'document_number': documentNumber.trim(),
@@ -910,6 +913,7 @@ class EventService {
           'Tu rol no permite confirmar asistencia propia en eventos.', 403);
     }
 
+    shift = selectionValue(shift);
     final safeEmail = currentUser.email.trim().toLowerCase();
     if (!safeEmail.contains('@')) {
       throw ApiException(
@@ -923,7 +927,7 @@ class EventService {
         'user_name': currentUser.fullName,
         'user_email': safeEmail,
         'user_position': currentUser.position ?? '',
-        'user_department': '',
+        'user_department': currentUser.officeLocation ?? '',
         'document_number': currentUser.documentNumber ?? '',
         'phone_number': currentUser.phoneNumber ?? '',
         'is_external': false,
@@ -974,7 +978,7 @@ class EventService {
       userName: currentUser.fullName,
       userEmail: safeEmail,
       userPosition: currentUser.position,
-      userDepartment: null,
+      userDepartment: currentUser.officeLocation,
       documentNumber: currentUser.documentNumber,
       phoneNumber: currentUser.phoneNumber,
       isExternal: false,
@@ -1238,8 +1242,10 @@ class EventService {
                 'user_department':
                     att['user_department'] ?? att['userDepartment'] ?? '',
                 'is_external': att['is_external'] ?? att['isExternal'] ?? false,
-                if (att['shift'] != null) 'shift': att['shift'],
-                if (att['gender'] != null) 'gender': att['gender'],
+                if (selectionValue(att['shift']) case final String shift)
+                  'shift': shift,
+                if (selectionValue(att['gender']) case final String gender)
+                  'gender': gender,
                 if (att['age'] != null) 'age': att['age'],
                 if (att['career'] != null) 'career': att['career'],
                 if (att['institution'] != null)

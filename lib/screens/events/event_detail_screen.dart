@@ -1,3 +1,5 @@
+import '../../models/office_catalog.dart';
+import '../../utils/normalize_search.dart';
 import '../../widgets/app_snack_bar.dart';
 import '../../widgets/event_image_widget.dart';
 import 'dart:convert';
@@ -590,10 +592,17 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Widget _buildFilteredAttendeesList(bool isDark, bool canManage) {
-    final q = _attendeeSearchQuery.trim().toLowerCase();
+    final me = StorageService.currentUser;
+    String? areaOf(EventAttendeeModel attendee) =>
+        me != null && me.id.isNotEmpty && attendee.userId == me.id
+            ? me.officeLocation
+            : attendee.userDepartment;
+    final q = normalizeSearch(_attendeeSearchQuery);
     final attendees = _currentEvent.attendees.where((a) {
       if (q.isEmpty) return true;
-      return a.userName.toLowerCase().contains(q) ||
+      final area = areaOf(a);
+      return normalizeSearch(a.userName).contains(q) ||
+          normalizeSearch('${area ?? ""} ${centralOffices[area] ?? ""}').contains(q) ||
           (a.documentNumber != null &&
               a.documentNumber!.toLowerCase().contains(q)) ||
           (a.shift != null && a.shift!.toLowerCase().contains(q)) ||
@@ -638,6 +647,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final attendee = attendees[index];
+        final area = areaOf(attendee);
         return Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -708,11 +718,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                               if (attendee.documentNumber != null &&
                                   attendee.documentNumber!.isNotEmpty)
                                 'DNI: ${attendee.documentNumber}',
-                              if (attendee.institution != null &&
+                              if (!attendee.isExternal && area != null)
+                                area
+                              else if (attendee.institution != null &&
                                   attendee.institution!.isNotEmpty)
                                 attendee.institution!,
                             ].join(' • ')
-                          : '${attendee.userDepartment ?? attendee.userPosition ?? attendee.userEmail} • ${attendee.pendingSync ? 'Pendiente de sincronizar' : attendee.hasRegistrationTime ? _formatAttendeeTime(attendee.registeredAt) : 'Sin hora registrada'}',
+                          : '${area ?? attendee.userPosition ?? attendee.userEmail} • ${attendee.pendingSync ? 'Pendiente de sincronizar' : attendee.hasRegistrationTime ? _formatAttendeeTime(attendee.registeredAt) : 'Sin hora registrada'}',
                       style: TextStyle(
                         fontSize: 11.5,
                         color: ThemeService.subtextColor(context),

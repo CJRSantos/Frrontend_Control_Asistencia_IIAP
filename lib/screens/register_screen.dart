@@ -26,7 +26,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  String _documentType = 'DNI';
+  String? _documentType;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
@@ -415,7 +415,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             Icon(Icons.badge_outlined, color: ThemeService.primaryColor(context), size: 20),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Row(
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
                                     'Tipo de Doc: ',
@@ -431,7 +432,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      _documentType,
+                                      _documentType ?? 'Seleccionar',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
@@ -451,14 +452,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    'Cambiar',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: ThemeService.primaryColor(context),
+                                  if (_documentType != null)
+                                    Text(
+                                      'Cambiar',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: ThemeService.primaryColor(context),
+                                      ),
                                     ),
-                                  ),
                                   const SizedBox(width: 3),
                                   Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: ThemeService.primaryColor(context)),
                                 ],
@@ -479,7 +481,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         Expanded(
                           child: AppTextField(
                             controller: _documentController,
-                            label: 'Nº $_documentType',
+                            label: _documentType == null ? 'Nº de documento' : 'Nº $_documentType',
                             hint: _documentType == 'DNI'
                                 ? '8 dígitos'
                                 : (_documentType == 'CE' ? '9 caracteres' : '6 a 12 caract.'),
@@ -494,8 +496,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                             ],
                             validator: (v) {
+                              if (_documentType == null) return 'Selecciona el tipo de documento.';
                               if (v == null || v.trim().isEmpty) {
-                                return 'El $_documentType es obligatorio';
+                                return 'El número de documento es obligatorio';
                               }
                               final clean = v.trim();
                               if (_documentType == 'DNI') {

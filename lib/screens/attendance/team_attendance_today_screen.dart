@@ -1,3 +1,4 @@
+import '../../utils/normalize_search.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/attendance_model.dart';
@@ -124,7 +125,7 @@ class _TeamAttendanceTodayScreenState extends State<TeamAttendanceTodayScreen> {
   }
 
   List<_TeamAttendanceRow> get _rows {
-    final normalizedQuery = _query.trim().toLowerCase();
+    final normalizedQuery = normalizeSearch(_query);
     return _allRows.where((row) {
       final statusMatches = switch (_filter) {
         _TeamAttendanceFilter.all => true,
@@ -136,8 +137,8 @@ class _TeamAttendanceTodayScreenState extends State<TeamAttendanceTodayScreen> {
         _TeamAttendanceFilter.pending => row.isPending,
       };
       final queryMatches = normalizedQuery.isEmpty ||
-          row.user.fullName.toLowerCase().contains(normalizedQuery) ||
-          (row.user.position ?? '').toLowerCase().contains(normalizedQuery);
+          normalizeSearch(row.user.fullName).contains(normalizedQuery) ||
+          normalizeSearch(row.user.officeSearch).contains(normalizedQuery);
       return statusMatches && queryMatches;
     }).toList()..sort(_compareRows);
   }
@@ -200,7 +201,7 @@ class _TeamAttendanceTodayScreenState extends State<TeamAttendanceTodayScreen> {
                   onChanged: (value) => setState(() => _query = value),
                   style: TextStyle(color: ink, fontSize: 12),
                   decoration: InputDecoration(
-                    hintText: 'Buscar colaborador o rol…',
+                    hintText: 'Nombre, rol o área / oficina',
                     hintStyle: TextStyle(color: muted, fontSize: 12),
                     prefixIcon: Icon(Icons.search_rounded, size: 18, color: muted),
                     filled: true,
@@ -349,6 +350,9 @@ class _TeamAttendanceTodayScreenState extends State<TeamAttendanceTodayScreen> {
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(row.user.fullName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 11, fontWeight: FontWeight.w700)),
+          if (row.user.officeLocation != null)
+            Text(row.user.officeLocation!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: muted, fontSize: 10)),
         ])),
         const SizedBox(width: 6),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

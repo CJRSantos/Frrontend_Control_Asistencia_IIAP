@@ -4,11 +4,13 @@ import '../../models/daily_roster.dart';
 import '../../models/user_model.dart';
 import '../../services/api_client.dart';
 import '../../services/attendance_service.dart';
+import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
 import '../../utils/normalize_search.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_cached_avatar.dart';
+import '../../widgets/dashboard_user_header.dart';
 
 class AdminAttendanceTab extends StatefulWidget {
   const AdminAttendanceTab({super.key, required this.active});
@@ -100,6 +102,7 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
 
   @override
   Widget build(BuildContext context) {
+    final user = StorageService.currentUser;
     final rows = _data?.entries
             .where((e) => _role == null || e.person.role == _role)
             .toList() ??
@@ -136,6 +139,14 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                 return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (user != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 10, 4, 14),
+                          child: DashboardUserHeader(
+                            user: user,
+                            subtitle: user.role.displayName,
+                          ),
+                        ),
                       Row(children: [
                         const Expanded(
                           child: Text(
@@ -221,7 +232,7 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                             isDense: true,
                             filled: true,
                             fillColor: _surface,
-                            hintText: 'Buscar por nombre o sede...',
+                            hintText: 'Nombre o área / oficina',
                             hintStyle: const TextStyle(fontSize: 13),
                             prefixIcon:
                                 const Icon(Icons.search_rounded, size: 19),

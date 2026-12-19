@@ -94,11 +94,7 @@ class EventManagerHome extends StatelessWidget {
     void showQr() => Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (_) => EventQrGeneratorScreen(
-                initialEventId: data.assigned
-                    .where((e) => data.running(e) && e.requiresAttendance)
-                    .firstOrNull
-                    ?.id)));
+            builder: (_) => const EventQrGeneratorScreen()));
     return ListenableBuilder(
         listenable: Listenable.merge([
           ConnectivityService.isOnlineNotifier,

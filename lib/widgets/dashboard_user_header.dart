@@ -23,10 +23,7 @@ class DashboardUserHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final role = subtitle ??
-        (user.role == UserRole.ADMIN_EVENTO
-            ? 'Admin Evento'
-            : user.office.isNotEmpty ? user.office : 'Supervisor de Turno');
+    final role = user.headerSubtitle(subtitle);
 
     return Row(
       children: [
@@ -46,6 +43,8 @@ class DashboardUserHeader extends StatelessWidget {
             children: [
               Text(
                 user.fullName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: isDark ? Colors.white : const Color(0xFF111827),
                   fontSize: 15,

@@ -1,3 +1,4 @@
+import '../../utils/normalize_search.dart';
 import '../../widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/dashboard_user_header.dart';
@@ -207,12 +208,11 @@ class _EventManagersTabState extends State<EventManagersTab> {
       };
       final searchable = [
         user.fullName,
-        user.position ?? '',
-        user.officeLocation ?? '',
+        user.officeSearch,
         user.email,
         user.documentNumber ?? '',
       ].join(' ').toLowerCase();
-      return matchesRole && searchable.contains(_query);
+      return matchesRole && normalizeSearch(searchable).contains(normalizeSearch(_query));
     }).toList();
     final selected = visible
         .where((user) => user.id == _selectedId && user.role == UserRole.USER)
@@ -289,7 +289,7 @@ class _EventManagersTabState extends State<EventManagersTab> {
                         _selectedId = null;
                       }),
                       decoration: InputDecoration(
-                        hintText: 'Buscar usuario por nombre, correo o área…',
+                        hintText: 'Nombre, correo o área / oficina',
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _query.isNotEmpty
                             ? IconButton(
@@ -359,7 +359,7 @@ class _EventManagersTabState extends State<EventManagersTab> {
                     if (visible.isNotEmpty) ...[
                       Text(
                         selected == null
-                            ? 'Selecciona un usuario'
+                            ? 'Seleccionar'
                             : '1 usuario seleccionado',
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w800),
@@ -418,9 +418,8 @@ class _EventManagersTabState extends State<EventManagersTab> {
     final selected = _selectedId == user.id;
     final canSelect = !manager && !_saving && !_loading && _loadError == null;
     final details = [
-      if (user.office.isNotEmpty) user.office,
-      if (user.officeLocation case final location? when location.isNotEmpty)
-        location,
+      if (user.officeLocation != null) user.officeLocation!,
+      if (user.position != null) user.position!,
     ];
     final subtitle = details.isEmpty ? user.email : details.join(' · ');
     return Semantics(

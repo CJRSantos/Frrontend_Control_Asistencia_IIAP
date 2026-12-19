@@ -1,3 +1,4 @@
+import 'office_catalog.dart';
 // ignore_for_file: constant_identifier_names
 
 import 'package:flutter/foundation.dart';
@@ -209,6 +210,10 @@ class EventAttendeeModel {
   });
 
   factory EventAttendeeModel.fromJson(Map<String, dynamic> json) {
+    final external = _parseBool(json['is_external']) || _parseBool(json['isExternal']);
+    final department = selectionValue(json['user_department'] ?? json['userDepartment']);
+    final area = officeCode(json['office_location'] ?? json['officeLocation']) ??
+        officeCode(department);
     final timestamp = DateTime.tryParse(
         (json['registered_at'] ?? json['registeredAt'] ?? '').toString());
     return EventAttendeeModel(
@@ -219,28 +224,25 @@ class EventAttendeeModel {
           'Participante',
       userEmail:
           json['user_email']?.toString() ?? json['userEmail']?.toString() ?? '',
-      userPosition:
-          json['user_position']?.toString() ?? json['userPosition']?.toString(),
-      userDepartment: json['user_department']?.toString() ??
-          json['userDepartment']?.toString(),
+      userPosition: selectionValue(json['user_position'] ?? json['userPosition']),
+      userDepartment: external ? department : area,
       documentNumber: json['document_number']?.toString() ??
           json['documentNumber']?.toString() ??
           json['dni']?.toString(),
       phoneNumber: json['phone_number']?.toString() ??
           json['phoneNumber']?.toString() ??
           json['telefono']?.toString(),
-      gender: json['gender']?.toString() ?? json['sexo']?.toString(),
+      gender: selectionValue(json['gender'] ?? json['sexo']),
       age: _parseInt(json['age']) ?? _parseInt(json['edad']),
       career: json['career']?.toString() ?? json['carrera']?.toString(),
       institution: json['institution']?.toString() ??
           json['institucion']?.toString() ??
-          json['user_department']?.toString(),
-      isExternal:
-          _parseBool(json['is_external']) || _parseBool(json['isExternal']),
+          (external ? department : area),
+      isExternal: external,
       hasRegistrationTime: timestamp != null,
       registeredAt: timestamp?.toLocal() ?? DateTime.now(),
       notes: json['notes']?.toString(),
-      shift: json['shift']?.toString(),
+      shift: selectionValue(json['shift']),
       photoUrl: json['photo_url']?.toString() ??
           json['photoUrl']?.toString() ??
           json['user_photo']?.toString() ??

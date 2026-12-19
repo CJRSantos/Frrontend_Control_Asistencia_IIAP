@@ -715,8 +715,11 @@ class _AttendanceTabState extends State<AttendanceTab> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
                     Text(
                       '$inStr - $outStr',
@@ -742,19 +745,21 @@ class _AttendanceTabState extends State<AttendanceTab> {
                               : const Color(0xFF64748B),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          () {
-                            final office = StorageService.currentUser?.officeLocation?.trim();
-                            return (office != null && office.isNotEmpty)
-                                ? '$office · $shiftLabel'
-                                : shiftLabel;
-                          }(),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF64748B),
+                        Flexible(
+                          child: Text(
+                            () {
+                              final office = StorageService.currentUser?.officeLocation?.trim();
+                              return (office != null && office.isNotEmpty)
+                                  ? '$office · $shiftLabel'
+                                  : shiftLabel;
+                            }(),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
+                            ),
                           ),
                         ),
                       ],

@@ -88,10 +88,7 @@ class PdfReportService {
                         border: pw.Border.all(color: accentGreen, width: 0.8),
                       ),
                       child: pw.Text(
-                        (currentUser.officeLocation?.trim().isNotEmpty == true
-                                ? currentUser.officeLocation!.trim()
-                                : 'IIAP')
-                            .toUpperCase(),
+                        'Área / Oficina: ${currentUser.officeLocation ?? "Sin asignar"}',
                         style: pw.TextStyle(
                           color: primaryGreen,
                           fontSize: 8,

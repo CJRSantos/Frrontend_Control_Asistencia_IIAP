@@ -1,5 +1,7 @@
 // ignore_for_file: constant_identifier_names
 
+import 'office_catalog.dart';
+
 enum UserRole {
   SUPERADMIN,
   ADMIN,
@@ -8,8 +10,10 @@ enum UserRole {
   SUPERVISOR,
   USER;
 
-  static UserRole fromString(String? role) {
-    switch (role?.toUpperCase()) {
+  static UserRole fromString(String? role) => tryParse(role) ?? UserRole.USER;
+
+  static UserRole? tryParse(String? role) {
+    switch (role?.trim().toUpperCase()) {
       case 'SUPERADMIN':
         return UserRole.SUPERADMIN;
       case 'ADMIN':
@@ -26,8 +30,9 @@ enum UserRole {
       case 'USER':
       case 'EMPLOYEE':
       case 'PARTICIPANTE':
-      default:
         return UserRole.USER;
+      default:
+        return null;
     }
   }
 
@@ -53,7 +58,10 @@ class UserModel {
   final String id;
   final String email;
   final String fullName;
-  final UserRole role;
+  final UserRole? assignedRole;
+
+  // Keep the existing least-privilege fallback out of the assignment form.
+  UserRole get role => assignedRole ?? UserRole.USER;
   final String? position;
   final String? officeLocation;
   final String? workModality;
@@ -76,15 +84,15 @@ class UserModel {
     required this.id,
     required this.email,
     required this.fullName,
-    required this.role,
-    this.position,
-    this.officeLocation,
-    this.workModality,
+    required UserRole? role,
+    String? position,
+    String? officeLocation,
+    String? workModality,
     this.appTheme,
     this.appThemeMode,
-    this.documentNumber,
-    this.phoneNumber,
-    this.gender,
+    String? documentNumber,
+    String? phoneNumber,
+    String? gender,
     this.photoUrl,
     this.isVerified = true,
     this.isActive = true,
@@ -94,7 +102,13 @@ class UserModel {
     this.customCheckOut,
     this.customToleranceMinutes = 30,
     this.primaryDeviceId,
-  });
+  }) : assignedRole = role,
+       position = selectionValue(position),
+       officeLocation = officeCode(officeLocation),
+       workModality = modalityName(workModality),
+       gender = selectionValue(gender)?.toUpperCase(),
+       documentNumber = selectionValue(documentNumber),
+       phoneNumber = selectionValue(phoneNumber);
 
   bool get isSuperAdmin => role == UserRole.SUPERADMIN;
   bool get isAdmin => role == UserRole.ADMIN || role == UserRole.SUPERADMIN;
@@ -116,23 +130,25 @@ class UserModel {
     if (parts.isEmpty) return 'Usuario';
     return parts.first;
   }
-  /// Oficina asignada al usuario (vacía por defecto si no ha sido configurada)
-  String get office {
-    if (position == null ||
-        position!.trim().isEmpty ||
-        position == 'Personal de la Institución' ||
-        position == 'Sin cargo asignado') {
-      return '';
-    }
-    return position!.trim();
+  String get officeSummary => [officeLocation, workModality]
+      .whereType<String>().join(' · ');
+
+  String get officeSearch => [
+    officeLocation, centralOffices[officeLocation], position,
+  ].whereType<String>().join(' ');
+
+  String headerSubtitle([String? subtitle]) {
+    final label = subtitle ?? (role == UserRole.ADMIN_EVENTO
+        ? 'Admin Evento' : position ?? role.displayName);
+    return [officeLocation, label].whereType<String>().join(' · ');
   }
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
-    final rawPos = json['position']?.toString();
+    final rawPos = selectionValue(json['position']);
     final cleanPos = (rawPos == 'Personal de la Institución' || rawPos == 'Sin cargo asignado') ? null : rawPos;
 
     final rawFullName = json['full_name']?.toString() ?? '';
-    final UserRole effectiveRole = UserRole.fromString(json['role']?.toString());
+    final effectiveRole = UserRole.tryParse(json['role']?.toString());
 
     return UserModel(
       id: json['id']?.toString() ?? '',
@@ -140,12 +156,8 @@ class UserModel {
       fullName: rawFullName,
       role: effectiveRole,
       position: cleanPos,
-      officeLocation: (json['office_location'] ?? json['officeLocation'])?.toString().trim().isNotEmpty == true
-          ? (json['office_location'] ?? json['officeLocation']).toString().trim()
-          : null,
-      workModality: (json['work_modality'] ?? json['workModality'])?.toString().trim().isNotEmpty == true
-          ? (json['work_modality'] ?? json['workModality']).toString().trim()
-          : null,
+      officeLocation: officeCode(json['office_location'] ?? json['officeLocation']),
+      workModality: modalityName(json['work_modality'] ?? json['workModality']),
       appTheme: (json['app_theme'] ?? json['appTheme'])?.toString().trim().isNotEmpty == true
           ? (json['app_theme'] ?? json['appTheme']).toString().trim().toLowerCase()
           : null,
@@ -154,7 +166,7 @@ class UserModel {
           : null,
       documentNumber: json['document_number']?.toString(),
       phoneNumber: json['phone_number']?.toString(),
-      gender: json['gender']?.toString().toUpperCase(),
+      gender: selectionValue(json['gender'])?.toUpperCase(),
       photoUrl: json['photo_url']?.toString() ??
           json['photoUrl']?.toString() ??
           json['photo']?.toString() ??
@@ -177,7 +189,7 @@ class UserModel {
       'id': id,
       'email': email,
       'full_name': fullName,
-      'role': role.name,
+      'role': assignedRole?.name,
       'position': position,
       if (officeLocation != null) 'office_location': officeLocation,
       if (workModality != null) 'work_modality': workModality,
@@ -225,7 +237,7 @@ class UserModel {
       id: id ?? this.id,
       email: email ?? this.email,
       fullName: fullName ?? this.fullName,
-      role: role ?? this.role,
+      role: role ?? assignedRole,
       position: position ?? this.position,
       officeLocation: officeLocation ?? this.officeLocation,
       workModality: workModality ?? this.workModality,

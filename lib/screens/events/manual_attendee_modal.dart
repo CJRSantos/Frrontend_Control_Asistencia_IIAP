@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/event_model.dart';
+import '../../models/office_catalog.dart';
 import '../../services/api_client.dart';
 import '../../services/event_service.dart';
 import '../../services/theme_service.dart';
@@ -71,7 +72,7 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
   final _positionController = TextEditingController();
   final _notesController = TextEditingController();
 
-  String _docType = 'DNI';
+  String? _docType;
   String? _selectedGender;
   String? _selectedShift;
   bool _showMoreFields = false;
@@ -84,19 +85,6 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
     super.initState();
     _dniController.text = widget.initialDni ?? '';
     _lastUpdatedEvent = widget.event;
-    final shifts = widget.event.shifts.where((s) => s.enabled).toList();
-    if (shifts.isNotEmpty) {
-      final hour = DateTime.now().hour;
-      if (hour < 13 && shifts.any((s) => s.name.toLowerCase() == 'manana')) {
-        _selectedShift = shifts.firstWhere((s) => s.name.toLowerCase() == 'manana').name;
-      } else if (hour < 18 && shifts.any((s) => s.name.toLowerCase() == 'tarde')) {
-        _selectedShift = shifts.firstWhere((s) => s.name.toLowerCase() == 'tarde').name;
-      } else if (shifts.any((s) => s.name.toLowerCase() == 'noche')) {
-        _selectedShift = shifts.firstWhere((s) => s.name.toLowerCase() == 'noche').name;
-      } else {
-        _selectedShift = shifts.first.name;
-      }
-    }
   }
 
   @override
@@ -125,12 +113,30 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
     _notesController.clear();
     setState(() {
       _selectedGender = null;
+      _docType = null;
+      _selectedShift = null;
       _errorMessage = null;
       _isSubmitting = false;
     });
   }
 
+  List<EventShift> get _shifts {
+    final seen = <String>{};
+    return widget.event.shifts.where((shift) =>
+        shift.enabled && selectionValue(shift.name) != null &&
+        seen.add(shift.name)).toList();
+  }
+
   Future<void> _handleSubmit() async {
+    if (widget.event.shifts.any((s) => s.enabled) &&
+        !_shifts.any((shift) => shift.name == _selectedShift)) {
+      setState(() => _errorMessage = 'Selecciona un turno.');
+      return;
+    }
+    if (_docType == null) {
+      setState(() => _errorMessage = 'Selecciona el tipo de documento.');
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -356,7 +362,7 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // --- Selector de Turno (si el evento tiene turnos) ---
-                        if (widget.event.shifts.where((s) => s.enabled).length > 1)
+                        if (widget.event.shifts.any((s) => s.enabled))
                           _buildShiftSelector(),
 
                         // --- 1. Nombre Completo ---
@@ -476,7 +482,7 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
   // --- Sub-widgets de Campos ---
   Widget _buildShiftSelector() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final shifts = widget.event.shifts.where((s) => s.enabled).toList();
+    final shifts = _shifts;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -493,7 +499,8 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               isExpanded: true,
-              value: _selectedShift,
+              value: shifts.any((s) => s.name == _selectedShift) ? _selectedShift : null,
+              hint: const Text('Seleccionar'),
               dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
               items: shifts.map((s) {
                 final icon = s.name == 'manana'
@@ -512,12 +519,16 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
                     children: [
                       Icon(icon, size: 16, color: color),
                       const SizedBox(width: 8),
-                      Text(
-                        '${s.label} (${s.startTime} - ${s.endTime})',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      Expanded(
+                        child: Text(
+                          '${s.label} (${s.startTime} - ${s.endTime})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ],
@@ -580,6 +591,7 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: _docType,
+                  hint: const Text('Seleccionar', style: TextStyle(fontSize: 12)),
                   borderRadius: BorderRadius.circular(12),
                   items: const [
                     DropdownMenuItem(value: 'DNI', child: Text('DNI', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -754,6 +766,7 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildLabel('Sexo / Género', hint: 'Opcional'),
+        if (_selectedGender == null) const Text('Seleccionar'),
         const SizedBox(height: 6),
         Row(
           children: [

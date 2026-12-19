@@ -19,7 +19,7 @@ class DailyEntry {
 
   DailyEntry._(this.person, this.checkIn, this.status, this.site)
       : searchKey =
-            normalizeSearch('${person.fullName} $site ${person.office}');
+            normalizeSearch('${person.fullName} ${person.officeSearch}');
 
   factory DailyEntry.fromJson(Map<String, dynamic> json) {
     final person = UserModel.fromJson(json);
@@ -31,11 +31,8 @@ class DailyEntry {
       (DateTime(), 'ON_TIME' || 'RECORDED') => DailyStatus.present,
       _ => throw const FormatException('Entrada de asistencia incompleta.'),
     };
-    final location = [person.officeLocation, person.workModality, person.office]
-        .whereType<String>()
-        .where((value) => value.trim().isNotEmpty)
-        .firstOrNull;
-    return DailyEntry._(person, time, status, location ?? 'Sin sede');
+    return DailyEntry._(
+        person, time, status, person.officeLocation ?? 'Sin área asignada');
   }
 
   String get hour {

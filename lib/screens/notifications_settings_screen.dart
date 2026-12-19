@@ -31,7 +31,8 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
   String _morningExitTime = '13:00';
   String _afternoonEntryTime = '14:00';
   String _afternoonExitTime = '19:00';
-  int _leadMinutes = 15;
+  static const _leadOptions = [10, 15, 30, 45, 60, 120];
+  int? _leadMinutes;
 
   bool _isLoading = true;
 
@@ -78,7 +79,9 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
           _morningExitTime = prefs.getString('notif_morning_exit_time') ?? '13:00';
           _afternoonEntryTime = prefs.getString('notif_afternoon_entry_time') ?? '14:00';
           _afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '19:00';
-          _leadMinutes = prefs.getInt('notif_events_lead_minutes') ?? 15;
+          final savedLead = prefs.get('notif_events_lead_minutes');
+          _leadMinutes = savedLead is int && _leadOptions.contains(savedLead)
+              ? savedLead : null;
 
           _isLoading = false;
         });
@@ -118,11 +121,13 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
   }
 
   String get _leadMinutesBadgeText {
-    if (_leadMinutes >= 60) {
-      final h = _leadMinutes ~/ 60;
+    final minutes = _leadMinutes;
+    if (minutes == null) return 'Seleccionar';
+    if (minutes >= 60) {
+      final h = minutes ~/ 60;
       return '$h HORA${h > 1 ? 'S' : ''} ANTES';
     }
-    return '$_leadMinutes MIN ANTES';
+    return '$minutes MIN ANTES';
   }
 
   Future<void> _toggleMasterSwitch(bool value) async {
@@ -287,12 +292,9 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
     final primaryColor = ThemeService.primaryColor(context);
     final cardBg = ThemeService.cardBg(context);
     final options = [
-      {'label': '10 MIN ANTES', 'minutes': 10},
-      {'label': '15 MIN ANTES (Predeterminado)', 'minutes': 15},
-      {'label': '30 MIN ANTES', 'minutes': 30},
-      {'label': '45 MIN ANTES', 'minutes': 45},
-      {'label': '1 HORA ANTES', 'minutes': 60},
-      {'label': '2 HORAS ANTES', 'minutes': 120},
+      for (final mins in _leadOptions)
+        {'label': mins < 60 ? '$mins MIN ANTES' :
+            '${mins ~/ 60} HORA${mins == 60 ? "" : "S"} ANTES', 'minutes': mins},
     ];
 
     await showModalBottomSheet(
