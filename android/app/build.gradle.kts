@@ -136,7 +136,10 @@ tasks.register("renameReleaseApk") {
         val namedApk = file("$apkDir/Control Asistencia.apk")
         val rootApk = file("${rootDir}/../Control Asistencia.apk")
 
-        if (arm64Apk.exists()) {
+        val useArm64 = arm64Apk.exists() &&
+            (!defaultApk.exists() || arm64Apk.lastModified() >= defaultApk.lastModified())
+
+        if (useArm64) {
             val rootArm64Apk = file("${rootDir}/../Control Asistencia - arm64.apk")
             arm64Apk.copyTo(namedApk, overwrite = true)
             arm64Apk.copyTo(rootApk, overwrite = true)
