@@ -17,7 +17,6 @@ import '../../services/auth_service.dart';
 import '../../services/users_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
-import '../../services/connectivity_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/event_service.dart';
 import '../../services/api_client.dart';
@@ -2794,89 +2793,9 @@ class _ProfileTabState extends State<ProfileTab> {
                     maxTabletWidth: 680,
                     child: Column(
                       children: [
-                        if (user.role == UserRole.ADMIN_EVENTO)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
-                            child: DashboardUserHeader(user: user),
-                          )
-                        else Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 15),
-                          decoration: BoxDecoration(
-                            color: _cardBg(context),
-                            border: Border(
-                                bottom:
-                                    BorderSide(color: _cardBorder(context))),
-                          ),
-                          child: Row(children: [
-                            AppCachedAvatar(
-                                imageUrl: user.photoUrl,
-                                name: user.fullName,
-                                size: 44,
-                                backgroundColor:
-                                    primaryColor.withValues(alpha: 0.18),
-                                textColor: primaryColor),
-                            const SizedBox(width: 9),
-                            Expanded(
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(minHeight: 20),
-                                    child: Text(
-                                      user.fullName,
-                                      style: TextStyle(
-                                        color: isDark ? Colors.white : darkSlate,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                      user.headerSubtitle(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          color: isDark
-                                              ? const Color(0xFF94A3B8)
-                                              : const Color(0xFF64748B),
-                                          fontSize: 12)),
-                                ])),
-                            ValueListenableBuilder<bool>(
-                                valueListenable:
-                                    ConnectivityService.isOnlineNotifier,
-                                builder: (context, online, _) => Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 13, vertical: 6),
-                                      decoration: BoxDecoration(
-                                          color: online
-                                              ? const Color(0xFFD2F3E2)
-                                              : const Color(0xFFFCE2E2),
-                                          borderRadius:
-                                              BorderRadius.circular(18)),
-                                      child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(Icons.circle,
-                                                size: 8,
-                                                color: online
-                                                    ? const Color(0xFF18794E)
-                                                    : Colors.red),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                                online ? 'En línea' : 'Offline',
-                                                style: TextStyle(
-                                                    color: online
-                                                        ? const Color(
-                                                            0xFF155D42)
-                                                        : Colors.red.shade800,
-                                                    fontSize: 12,
-                                                    fontWeight:
-                                                        FontWeight.w600))
-                                          ]),
-                                    )),
-                          ]),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+                          child: DashboardUserHeader(user: user),
                         ),
                         Padding(
                           padding: const EdgeInsets.only(top: 14, bottom: 12),

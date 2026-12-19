@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../models/attendance_model.dart';
 import '../../models/daily_roster.dart';
 import '../../models/user_model.dart';
 import '../../services/api_client.dart';
 import '../../services/attendance_service.dart';
+import '../../services/pdf_report_service.dart';
 import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
@@ -29,6 +31,7 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
   DailyStatus? _status;
   String? _error;
   bool _loading = false;
+  bool _exportingPdf = false;
   bool _foreground = true;
   static const _teal = Color(0xff004e4f);
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
@@ -142,10 +145,7 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                       if (user != null)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(4, 10, 4, 14),
-                          child: DashboardUserHeader(
-                            user: user,
-                            subtitle: user.role.displayName,
-                          ),
+                          child: DashboardUserHeader(user: user),
                         ),
                       Row(children: [
                         const Expanded(
@@ -157,7 +157,22 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                             ),
                           ),
                         ),
-                        if (_data != null)
+                        if (_data != null) ...[
+                          IconButton(
+                            tooltip: 'Generar PDF',
+                            onPressed: _exportingPdf
+                                ? null
+                                : () => _exportDailyPdf(visible, user),
+                            icon: _exportingPdf
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.picture_as_pdf_rounded),
+                            color: _teal,
+                          ),
                           Semantics(
                               label:
                                   '$recorded de ${rows.length} personas con entrada',
@@ -165,6 +180,7 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
                               child: _badge('$recorded  /  ${rows.length}',
                                   DailyStatus.present,
                                   wide: true)),
+                        ],
                       ]),
                       Divider(
                           height: 22, color: _border.withValues(alpha: 0.65)),
@@ -416,5 +432,72 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
         ]),
       ]),
     );
+  }
+
+  Future<void> _exportDailyPdf(
+    List<DailyEntry> visible,
+    UserModel? currentUser,
+  ) async {
+    final user = currentUser ?? StorageService.currentUser;
+    if (user == null || _data == null || _exportingPdf) return;
+
+    final records = visible
+        .where((e) => e.checkIn != null)
+        .map((e) {
+          final peruTime = e.checkIn!.toUtc().subtract(const Duration(hours: 5));
+          return AttendanceModel(
+            id: '${_data!.workDate}_${e.person.id}',
+            userId: e.person.id,
+            userName: e.person.fullName,
+            userEmail: e.person.email,
+            userDocument: e.person.documentNumber,
+            timestamp: e.checkIn!.toLocal(),
+            type: AttendanceType.CHECK_IN,
+            status: e.status == DailyStatus.lateArrival
+                ? AttendanceStatus.LATE
+                : AttendanceStatus.ON_TIME,
+            shift: peruTime.hour >= 13
+                ? AttendanceShift.AFTERNOON
+                : AttendanceShift.MORNING,
+            workDate: _data!.workDate,
+            observation: e.site,
+          );
+        })
+        .toList();
+
+    if (records.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No hay marcaciones registradas para generar el PDF.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _exportingPdf = true);
+    try {
+      final savedName = await PdfReportService.exportReport(
+        records: records,
+        currentUser: user,
+        dateFilter: _data!.workDate,
+        reportScope: 'Control de asistencia diario',
+      );
+      if (mounted && savedName != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PDF guardado: $savedName')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al generar PDF: $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exportingPdf = false);
+    }
   }
 }

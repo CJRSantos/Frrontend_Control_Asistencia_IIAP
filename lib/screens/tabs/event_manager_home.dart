@@ -143,7 +143,6 @@ class EventManagerHome extends StatelessWidget {
               children: [
                 DashboardUserHeader(
                     user: user,
-                    subtitle: 'Gestor de Eventos',
                     onAvatarTap: onAvatar,
                     isOnline: online,
                     offlineLabel: ConnectivityService.isOnline

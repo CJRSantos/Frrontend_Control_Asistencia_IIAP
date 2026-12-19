@@ -160,10 +160,7 @@ class _UsersTabState extends State<UsersTab> {
               return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DashboardUserHeader(
-                      user: operator,
-                      subtitle: operator.role.displayName,
-                    ),
+                    DashboardUserHeader(user: operator),
                     const SizedBox(height: 14),
                     TextField(
                       controller: _search,

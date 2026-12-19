@@ -138,8 +138,13 @@ class UserModel {
   ].whereType<String>().join(' ');
 
   String headerSubtitle([String? subtitle]) {
-    final label = subtitle ?? (role == UserRole.ADMIN_EVENTO
-        ? 'Admin Evento' : position ?? role.displayName);
+    final pos = position?.trim() ?? '';
+    final label = subtitle ??
+        (pos.isNotEmpty
+            ? pos
+            : (role == UserRole.ADMIN_EVENTO
+                ? 'Admin Evento'
+                : role.displayName));
     return [officeLocation, label].whereType<String>().join(' · ');
   }
 

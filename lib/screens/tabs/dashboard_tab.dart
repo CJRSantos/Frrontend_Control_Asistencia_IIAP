@@ -20,7 +20,6 @@ import '../../utils/responsive.dart';
 import '../events/event_qr_generator_screen.dart';
 import '../qr/qr_display_screen.dart';
 import '../qr/qr_scanner_screen.dart';
-import '../../widgets/app_cached_avatar.dart';
 import '../../widgets/photo_viewer_dialog.dart';
 import '../../widgets/dashboard_user_header.dart';
 import 'event_admin_home.dart';
@@ -347,7 +346,6 @@ class _DashboardTabState extends State<DashboardTab> {
       children: [
         DashboardUserHeader(
           user: user,
-          subtitle: user.role.displayName,
           onAvatarTap: () => _openPhotoViewer(user),
         ),
         const SizedBox(height: 14),
@@ -666,41 +664,12 @@ class _DashboardTabState extends State<DashboardTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
-          decoration: BoxDecoration(color: surface, border: Border(bottom: BorderSide(color: border))),
-          child: Row(children: [
-            InkWell(
-              onTap: () => _openPhotoViewer(user),
-              borderRadius: BorderRadius.circular(22),
-              child: AppCachedAvatar(
-                imageUrl: user.photoUrl,
-                name: user.fullName,
-                size: 44,
-                backgroundColor: accent,
-              ),
-            ),
-            const SizedBox(width: 9),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 20),
-                child: Text(
-                  user.fullName,
-                  style: TextStyle(
-                    color: titleColor,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(user.headerSubtitle(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedColor, fontSize: 12)),
-            ])),
-            ValueListenableBuilder<bool>(valueListenable: ConnectivityService.isOnlineNotifier, builder: (context, online, _) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-              decoration: BoxDecoration(color: online ? const Color(0xFFD2F3E2) : const Color(0xFFFCE2E2), borderRadius: BorderRadius.circular(20)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.circle, size: 8, color: online ? const Color(0xFF18794E) : Colors.red), const SizedBox(width: 5), Text(online ? 'En línea' : 'Sin conexión', style: TextStyle(color: online ? const Color(0xFF155D42) : Colors.red.shade800, fontSize: 12))]),
-            )),
-          ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: DashboardUserHeader(
+            user: user,
+            onAvatarTap: () => _openPhotoViewer(user),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
