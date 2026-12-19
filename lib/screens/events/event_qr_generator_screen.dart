@@ -65,9 +65,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _syncSelection();
-      if (_events.isEmpty) {
-        _reloadEvents();
-      }
+      _reloadEvents();
     });
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       _syncSelection(refreshCount: true);
@@ -92,7 +90,9 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
       await EventService.getEvents(forceRefresh: true);
     } catch (error) {
       debugPrint('No se pudo actualizar la agenda de eventos: $error');
-      _showMessage('No se pudo actualizar la agenda. Inténtalo de nuevo.');
+      if (_events.isEmpty) {
+        _showMessage('No se pudo actualizar la agenda. Inténtalo de nuevo.');
+      }
     } finally {
       if (mounted) setState(() => _loadingEvents = false);
     }

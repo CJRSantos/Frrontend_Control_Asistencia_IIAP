@@ -387,7 +387,7 @@ class EventModel {
       userId.isNotEmpty &&
       id.isNotEmpty &&
       !id.startsWith('evt_seed_') &&
-      managerIds.contains(userId);
+      (managerIds.contains(userId) || createdById == userId);
 
   int get confirmedAttendeesCount {
     final pending = attendees.where((a) => a.pendingSync).length;

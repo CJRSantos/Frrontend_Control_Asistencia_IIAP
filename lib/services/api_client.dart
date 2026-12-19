@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
@@ -89,6 +90,8 @@ class ApiClient {
       return _processResponse(response);
     } on SocketException {
       throw ApiException('No se pudo conectar con el servidor backend. Verifique que esté encendido.');
+    } on TimeoutException {
+      throw ApiException('La solicitud tardó demasiado. Verifica tu conexión e inténtalo de nuevo.', 408);
     } on http.ClientException {
       throw ApiException('Error de conexión con la red o el servidor.');
     }
@@ -129,12 +132,19 @@ class ApiClient {
       return _processResponse(response);
     } on SocketException {
       throw ApiException('No se pudo conectar con el servidor backend. Verifique que esté encendido.');
+    } on TimeoutException {
+      throw ApiException('La solicitud tardó demasiado. Verifica tu conexión e inténtalo de nuevo.', 408);
     } on http.ClientException {
       throw ApiException('Error de conexión con la red o el servidor.');
     }
   }
 
-  static Future<dynamic> patch(String url, {Map<String, dynamic>? body, bool requiresAuth = true}) async {
+  static Future<dynamic> patch(
+    String url, {
+    Map<String, dynamic>? body,
+    bool requiresAuth = true,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     try {
       final headers = await _headers(requiresAuth: requiresAuth);
       final response = await _client
@@ -143,7 +153,7 @@ class ApiClient {
             headers: headers,
             body: body != null ? jsonEncode(body) : null,
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout);
 
       // Si el token expiró, re-autenticar de fondo silenciosamente y reintentar 1 vez
       if (response.statusCode == 401 && requiresAuth) {
@@ -156,7 +166,7 @@ class ApiClient {
                 headers: retryHeaders,
                 body: body != null ? jsonEncode(body) : null,
               )
-              .timeout(const Duration(seconds: 15));
+              .timeout(timeout);
           return _processResponse(retryResponse);
         }
       }
@@ -164,12 +174,19 @@ class ApiClient {
       return _processResponse(response);
     } on SocketException {
       throw ApiException('No se pudo conectar con el servidor backend. Verifique que esté encendido.');
+    } on TimeoutException {
+      throw ApiException('La solicitud tardó demasiado. Verifica tu conexión e inténtalo de nuevo.', 408);
     } on http.ClientException {
       throw ApiException('Error de conexión con la red o el servidor.');
     }
   }
 
-  static Future<dynamic> delete(String url, {Map<String, dynamic>? body, bool requiresAuth = true}) async {
+  static Future<dynamic> delete(
+    String url, {
+    Map<String, dynamic>? body,
+    bool requiresAuth = true,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     try {
       final headers = await _headers(requiresAuth: requiresAuth);
       final response = await _client
@@ -178,7 +195,7 @@ class ApiClient {
             headers: headers,
             body: body != null ? jsonEncode(body) : null,
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout);
 
       // Si el token expiró, re-autenticar de fondo silenciosamente y reintentar 1 vez
       if (response.statusCode == 401 && requiresAuth) {
@@ -191,7 +208,7 @@ class ApiClient {
                 headers: retryHeaders,
                 body: body != null ? jsonEncode(body) : null,
               )
-              .timeout(const Duration(seconds: 15));
+              .timeout(timeout);
           return _processResponse(retryResponse);
         }
       }
@@ -199,6 +216,8 @@ class ApiClient {
       return _processResponse(response);
     } on SocketException {
       throw ApiException('No se pudo conectar con el servidor backend. Verifique que esté encendido.');
+    } on TimeoutException {
+      throw ApiException('La solicitud tardó demasiado. Verifica tu conexión e inténtalo de nuevo.', 408);
     } on http.ClientException {
       throw ApiException('Error de conexión con la red o el servidor.');
     }

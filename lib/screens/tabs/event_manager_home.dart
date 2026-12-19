@@ -300,7 +300,7 @@ class EventManagerHome extends StatelessWidget {
                       'Eventos asignados', Icons.event_outlined, data.today, 1),
                   const SizedBox(width: 14),
                   metric(
-                      'Validados', Icons.how_to_reg_outlined, data.validated, 2)
+                      'Validados', Icons.how_to_reg_outlined, data.validated, 1)
                 ]),
               ]);
         });
@@ -389,80 +389,4 @@ Future<void> _scan(BuildContext context, UserModel user) async {
   if (selected != null && context.mounted) {
     await ManualAttendeeModal.show(context, event: selected, initialDni: code);
   }
-}
-
-class ManagerAttendeesTab extends StatelessWidget {
-  final UserModel user;
-  const ManagerAttendeesTab({super.key, required this.user});
-  @override
-  Widget build(BuildContext context) => SafeArea(
-      child: ListenableBuilder(
-          listenable: Listenable.merge([
-            EventService.eventsNotifier,
-            EventService.eventsServerConfirmedNotifier,
-            ConnectivityService.isOnlineNotifier
-          ]),
-          builder: (context, _) {
-            final events = EventService.eventsNotifier.value;
-            final data = ManagerSummary(events, user.id, DateTime.now());
-            final records = data.registrations.toList()
-              ..sort((a, b) => b.$2.registeredAt.compareTo(a.$2.registeredAt));
-            final confirmed =
-                EventService.eventsServerConfirmedNotifier.value == true;
-            return RefreshIndicator(
-                onRefresh: () async {
-                  await EventService.getEvents(forceRefresh: true);
-                },
-                child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverList.list(children: [
-                        ListTile(
-                            title: Text('Asistentes',
-                                style:
-                                    Theme.of(context).textTheme.headlineSmall),
-                            trailing: IconButton(
-                                tooltip: 'Escanear QR',
-                                icon: const Icon(Icons.qr_code_scanner),
-                                onPressed: () => _scan(context, user))),
-                        if (!confirmed || !ConnectivityService.isOnline)
-                          ListTile(
-                              title: Text(events.isEmpty
-                                  ? 'Sin datos confirmados'
-                                  : 'Mostrando datos guardados')),
-                        for (final e in data.assigned.where(
-                            (e) => data.running(e) && e.requiresAttendance))
-                          ListTile(
-                              leading: const Icon(Icons.group_add_outlined),
-                              title: Text(e.title),
-                              subtitle:
-                                  const Text('Ver o registrar asistentes'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _detail(context, e)),
-                        const Divider(),
-                        const ListTile(
-                            title: Text('Validaciones de hoy',
-                                style: TextStyle(fontWeight: FontWeight.bold))),
-                        if (data.validated == null)
-                          const ListTile(
-                              title: Text(
-                                  'Hay registros incompletos. Desliza para actualizar.'))
-                        else if (records.isEmpty &&
-                            (confirmed || events.isNotEmpty))
-                          const ListTile(
-                              title: Text('Sin validaciones registradas hoy.'))
-                      ]),
-                      SliverList.builder(
-                          itemCount: records.length,
-                          itemBuilder: (context, i) {
-                            final (event, a) = records[i];
-                            return ListTile(
-                                leading: const Icon(Icons.how_to_reg),
-                                title: Text(a.userName),
-                                subtitle: Text(event.title),
-                                trailing: Text(_clock(a.registeredAt)),
-                                onTap: () => _detail(context, event));
-                          })
-                    ]));
-          }));
 }

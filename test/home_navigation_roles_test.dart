@@ -64,20 +64,20 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('Gestor opens assigned QR and attendees', (tester) async {
+  testWidgets('Gestor has 3 tabs without Asistentes and opens assigned QR',
+      (tester) async {
     await pumpHomeForRole(tester, UserRole.GESTOR_EVENTO);
-    expect(find.text('Asistentes'), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.widgetWithText(NavigationDestination, 'Inicio'), findsOneWidget);
+    expect(find.widgetWithText(NavigationDestination, 'Eventos'), findsOneWidget);
+    expect(find.widgetWithText(NavigationDestination, 'Perfil'), findsOneWidget);
+    expect(find.text('Asistentes'), findsNothing);
     expect(find.text('Asistencia'), findsNothing);
     final qr = find.text('Mostrar QR del evento');
     await tester.ensureVisible(qr);
     await tester.tap(qr);
     await tester.pumpAndSettle();
     expect(find.byType(EventQrGeneratorScreen), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Asistentes'));
-    await tester.pumpAndSettle();
-    expect(find.text('Validaciones de hoy'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

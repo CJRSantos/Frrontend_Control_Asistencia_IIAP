@@ -1356,14 +1356,30 @@ class EventService {
   static bool _isModalityRejected(ApiException e) =>
       e.statusCode == 400 && e.message.toLowerCase().contains('modality');
 
+  static Duration _mutationTimeoutForPayload(Map<String, dynamic> payload) {
+    final image = payload['image_url']?.toString() ?? '';
+    return image.isNotEmpty
+        ? const Duration(seconds: 60)
+        : const Duration(seconds: 30);
+  }
+
   static Future<dynamic> _postEventWithModalityFallback(
       Map<String, dynamic> payload) async {
+    final timeout = _mutationTimeoutForPayload(payload);
     try {
-      return await ApiClient.post(ApiConfig.eventsAll, body: payload);
+      return await ApiClient.post(
+        ApiConfig.eventsAll,
+        body: payload,
+        timeout: timeout,
+      );
     } on ApiException catch (e) {
       if (_isModalityRejected(e) && payload.containsKey('modality')) {
         final fallback = Map<String, dynamic>.from(payload)..remove('modality');
-        return await ApiClient.post(ApiConfig.eventsAll, body: fallback);
+        return await ApiClient.post(
+          ApiConfig.eventsAll,
+          body: fallback,
+          timeout: timeout,
+        );
       }
       rethrow;
     }
@@ -1371,12 +1387,13 @@ class EventService {
 
   static Future<dynamic> _patchEventWithModalityFallback(
       String url, Map<String, dynamic> payload) async {
+    final timeout = _mutationTimeoutForPayload(payload);
     try {
-      return await ApiClient.patch(url, body: payload);
+      return await ApiClient.patch(url, body: payload, timeout: timeout);
     } on ApiException catch (e) {
       if (_isModalityRejected(e) && payload.containsKey('modality')) {
         final fallback = Map<String, dynamic>.from(payload)..remove('modality');
-        return await ApiClient.patch(url, body: fallback);
+        return await ApiClient.patch(url, body: fallback, timeout: timeout);
       }
       rethrow;
     }

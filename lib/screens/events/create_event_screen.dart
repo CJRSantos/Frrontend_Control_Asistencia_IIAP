@@ -207,9 +207,9 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
-        maxWidth: 1200,
-        maxHeight: 800,
-        imageQuality: 82,
+        maxWidth: 960,
+        maxHeight: 640,
+        imageQuality: 72,
       );
       if (picked == null) return;
       final bytes = await picked.readAsBytes();

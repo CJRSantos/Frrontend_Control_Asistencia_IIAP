@@ -57,7 +57,8 @@ void main() {
       final hybrid =
           event('hybrid', 'Avance al 100%', EventModality.hibrido, 21);
       final virtual =
-          event('virtual', 'Sesión virtual', EventModality.virtual, 8);
+          event('virtual', 'Sesión virtual', EventModality.virtual, 8)
+              .copyWith(managerIds: const [], createdById: admin.id);
       StorageService.currentUserNotifier.value = admin;
       ConnectivityService.isOnlineNotifier.value = false;
       EventService.eventsNotifier.value = [
