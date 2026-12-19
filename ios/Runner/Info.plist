@@ -80,10 +80,10 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Se requiere acceso a la galería para personalizar tu foto de perfil o fondos de pantalla.</string>
 
-	<!-- Configuración de red para servicios locales y servidores institucionales (HTTP / Wi-Fi) -->
+	<!-- Restringir comunicaciones de producción a HTTPS (solo red local en desarrollo) -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>

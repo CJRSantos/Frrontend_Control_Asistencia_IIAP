@@ -32,6 +32,7 @@ dependencies:
   flutter_cache_manager: ^3.4.1
   path_provider: ^2.1.5
   audioplayers: ^6.7.1
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

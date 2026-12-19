@@ -1,4 +1,4 @@
-package com.example.control_asistencia
+package pe.gob.iiap.attendance
 
 import android.app.Activity
 import android.content.Intent

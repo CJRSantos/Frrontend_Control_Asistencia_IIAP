@@ -16,7 +16,7 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.example.control_asistencia"
+    namespace = "pe.gob.iiap.attendance"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -37,35 +37,78 @@ android {
         versionName = flutter.versionName
     }
 
+    val envStoreFile = System.getenv("IIAP_KEYSTORE_PATH")
+    val envStorePassword = System.getenv("IIAP_KEYSTORE_PASSWORD")
+    val envKeyAlias = System.getenv("IIAP_KEY_ALIAS")
+    val envKeyPassword = System.getenv("IIAP_KEY_PASSWORD")
+    val hasEnvKeystore = !envStoreFile.isNullOrBlank() &&
+        !envStorePassword.isNullOrBlank() &&
+        !envKeyAlias.isNullOrBlank() &&
+        !envKeyPassword.isNullOrBlank()
+    val allowDebugReleaseSigning =
+        (project.findProperty("allowDebugReleaseSigning")?.toString() == "true")
+
     signingConfigs {
-        if (hasReleaseKeystore) {
+        if (hasReleaseKeystore || hasEnvKeystore) {
             create("release") {
-                val storeFilePath = keystoreProperties.getProperty("storeFile")
-                    ?: throw GradleException("Falta 'storeFile' en android/key.properties")
+                val storeFilePath = if (hasReleaseKeystore) {
+                    keystoreProperties.getProperty("storeFile")
+                        ?: throw GradleException("Falta 'storeFile' en android/key.properties")
+                } else {
+                    envStoreFile!!
+                }
                 val resolvedStoreFile = file(storeFilePath)
                 if (!resolvedStoreFile.exists()) {
                     throw GradleException(
                         "No se encontró el keystore de producción en: ${resolvedStoreFile.absolutePath}"
                     )
                 }
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                    ?: throw GradleException("Falta 'keyAlias' en android/key.properties")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
-                    ?: throw GradleException("Falta 'keyPassword' en android/key.properties")
+                keyAlias = if (hasReleaseKeystore) {
+                    keystoreProperties.getProperty("keyAlias")
+                        ?: throw GradleException("Falta 'keyAlias' en android/key.properties")
+                } else {
+                    envKeyAlias!!
+                }
+                keyPassword = if (hasReleaseKeystore) {
+                    keystoreProperties.getProperty("keyPassword")
+                        ?: throw GradleException("Falta 'keyPassword' en android/key.properties")
+                } else {
+                    envKeyPassword!!
+                }
                 storeFile = resolvedStoreFile
-                storePassword = keystoreProperties.getProperty("storePassword")
-                    ?: throw GradleException("Falta 'storePassword' en android/key.properties")
+                storePassword = if (hasReleaseKeystore) {
+                    keystoreProperties.getProperty("storePassword")
+                        ?: throw GradleException("Falta 'storePassword' en android/key.properties")
+                } else {
+                    envStorePassword!!
+                }
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (hasReleaseKeystore || hasEnvKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (allowDebugReleaseSigning) {
+                println("ADVERTENCIA [IIAP]: Usando firma debug explícita (-PallowDebugReleaseSigning=true).")
+                signingConfig = signingConfigs.getByName("debug")
             } else {
-                println("ADVERTENCIA [IIAP]: android/key.properties no encontrado; usando firma debug temporal.")
-                signingConfigs.getByName("debug")
+                val isReleaseTask = gradle.startParameter.taskNames.any {
+                    it.contains("Release", ignoreCase = true)
+                }
+                if (isReleaseTask) {
+                    throw GradleException(
+                        "Falta firma de producción: configura android/key.properties (ver android/key.properties.example) " +
+                            "o variables IIAP_KEYSTORE_PATH / IIAP_KEYSTORE_PASSWORD / IIAP_KEY_ALIAS / IIAP_KEY_PASSWORD."
+                    )
+                }
             }
         }
     }

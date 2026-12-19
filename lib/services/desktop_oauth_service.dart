@@ -186,7 +186,7 @@ class DesktopOAuthService {
 
       if (tokenResponse.statusCode != 200) {
         final errDescription = tokenData['error_description'] ?? tokenData['error'] ?? 'Error desconocido';
-        debugPrint('[DesktopOAuth] Error canjeando token: ${tokenResponse.body}');
+        debugPrint('[DesktopOAuth] Error canjeando token (${tokenResponse.statusCode}): $errDescription');
 
         if (errDescription.toString().contains('redirect_uri_mismatch')) {
           throw ApiException(

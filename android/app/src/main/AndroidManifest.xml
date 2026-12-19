@@ -13,7 +13,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
-        android:usesCleartextTraffic="true"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:label="Control Asistencia"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

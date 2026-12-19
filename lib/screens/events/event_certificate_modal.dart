@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -80,9 +81,37 @@ class EventCertificateModal extends StatelessWidget {
   }
 
   static EventAttendeeModel? matchRegistration(EventModel event, String code) {
-    if (code.isEmpty) return null;
-    return event.attendees.where((a) => a.id.isNotEmpty && !a.pendingSync &&
-        a.hasRegistrationTime && verificationCode(event, a) == code).firstOrNull;
+    final normalized = code.trim().toUpperCase();
+    if (normalized.isEmpty) return null;
+    return event.attendees
+        .where((a) =>
+            a.id.isNotEmpty &&
+            !a.pendingSync &&
+            a.hasRegistrationTime &&
+            (verificationCode(event, a) == normalized ||
+                _legacyVerificationCode(event, a) == normalized))
+        .firstOrNull;
+  }
+
+  static String _legacyVerificationCode(
+      EventModel event, EventAttendeeModel attendee) {
+    final identifier = attendee.userId.isNotEmpty
+        ? attendee.userId
+        : (attendee.documentNumber != null && attendee.documentNumber!.isNotEmpty
+            ? attendee.documentNumber!
+            : attendee.userName);
+    final raw =
+        '${event.id}_${identifier}_${attendee.registeredAt.millisecondsSinceEpoch}';
+    final bytes = utf8.encode(raw);
+    var hash = BigInt.parse('cbf29ce484222325', radix: 16);
+    final prime = BigInt.parse('100000001b3', radix: 16);
+    final mask = BigInt.parse('ffffffffffffffff', radix: 16);
+    for (final b in bytes) {
+      hash = (hash ^ BigInt.from(b)) & mask;
+      hash = (hash * prime) & mask;
+    }
+    final hex = hash.toRadixString(16).toUpperCase().padLeft(16, '0');
+    return 'IIAP-CERT-${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}';
   }
 
   static String verificationCode(EventModel event, EventAttendeeModel attendee) {
@@ -92,13 +121,7 @@ class EventCertificateModal extends StatelessWidget {
             ? attendee.documentNumber!
             : attendee.userName);
     final raw = '${event.id}_${identifier}_${attendee.registeredAt.millisecondsSinceEpoch}';
-    final bytes = utf8.encode(raw);
-    int hash = 0xcbf29ce484222325;
-    for (var b in bytes) {
-      hash = (hash ^ b) & 0xFFFFFFFFFFFFFFFF;
-      hash = (hash * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
-    }
-    final hex = hash.toUnsigned(64).toRadixString(16).toUpperCase().padLeft(16, '0');
+    final hex = sha256.convert(utf8.encode(raw)).toString().toUpperCase();
     return 'IIAP-CERT-${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}';
   }
 
@@ -109,12 +132,7 @@ class EventCertificateModal extends StatelessWidget {
       baseUrl = defaultHost;
     }
     baseUrl = baseUrl.replaceAll(RegExp(r'/$'), '');
-    final nameEncoded = Uri.encodeComponent(attendee.userName);
-    final eventEncoded = Uri.encodeComponent(event.title);
-    final doc = attendee.documentNumber ?? '';
-    final timeEncoded = Uri.encodeComponent(_formatDateTime(attendee.registeredAt));
-
-    return '$baseUrl/registro.html?cert=$certCode&id=${event.id}&name=$nameEncoded&dni=$doc&event=$eventEncoded&time=$timeEncoded';
+    return '$baseUrl/registro.html?cert=${Uri.encodeComponent(certCode)}&id=${Uri.encodeComponent(event.id)}';
   }
 
   Future<String?> _exportPdf() async {

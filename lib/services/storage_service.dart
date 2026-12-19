@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../models/office_catalog.dart';
@@ -10,6 +13,49 @@ class StorageService {
   static const String _keyDeviceId = 'unique_device_id_v1';
   static const String _keySavedEmail = 'auth_saved_email';
   static const String _keySavedPassword = 'auth_saved_password';
+
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static final Map<String, String> _memorySecureFallback = <String, String>{};
+
+  static bool get _isUnitTest =>
+      !kIsWeb && Platform.environment['FLUTTER_TEST'] == 'true';
+
+  static Future<String?> _readSecure(String key) async {
+    if (_isUnitTest) return _memorySecureFallback[key];
+    try {
+      return await _secureStorage
+          .read(key: key)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      return _memorySecureFallback[key];
+    }
+  }
+
+  static Future<void> _writeSecure(String key, String value) async {
+    if (_isUnitTest) {
+      _memorySecureFallback[key] = value;
+      return;
+    }
+    try {
+      await _secureStorage
+          .write(key: key, value: value)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      _memorySecureFallback[key] = value;
+    }
+  }
+
+  static Future<void> _deleteSecure(String key) async {
+    _memorySecureFallback.remove(key);
+    if (_isUnitTest) return;
+    try {
+      await _secureStorage
+          .delete(key: key)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Ignored if secure storage is unavailable in current browser/test context
+    }
+  }
 
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -62,7 +108,20 @@ class StorageService {
 
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString(_keyToken);
+    if (prefs.containsKey(_keySavedPassword)) {
+      await prefs.remove(_keySavedPassword);
+    }
+    var token = await _readSecure(_keyToken);
+    final legacyToken = prefs.getString(_keyToken);
+    if ((token == null || token.isEmpty) &&
+        legacyToken != null &&
+        legacyToken.isNotEmpty) {
+      token = legacyToken;
+      await _writeSecure(_keyToken, legacyToken);
+    }
+    if (prefs.containsKey(_keyToken)) {
+      await prefs.remove(_keyToken);
+    }
     final userJson = prefs.getString(_keyUserData);
     _cachedToken = token;
 
@@ -116,23 +175,33 @@ class StorageService {
     if (_cachedToken != null && _cachedToken!.isNotEmpty) {
       return _cachedToken;
     }
-    final prefs = await SharedPreferences.getInstance();
-    _cachedToken = prefs.getString(_keyToken);
+    var token = await _readSecure(_keyToken);
+    if (token == null || token.isEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      final legacyToken = prefs.getString(_keyToken);
+      if (legacyToken != null && legacyToken.isNotEmpty) {
+        token = legacyToken;
+        await _writeSecure(_keyToken, legacyToken);
+        await prefs.remove(_keyToken);
+      }
+    }
+    _cachedToken = token;
     return _cachedToken;
   }
 
   static Future<void> updateToken(String newToken) async {
     _cachedToken = newToken;
+    await _writeSecure(_keyToken, newToken);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyToken, newToken);
+    if (prefs.containsKey(_keyToken)) {
+      await prefs.remove(_keyToken);
+    }
   }
 
   static Future<Map<String, String>?> getSavedCredentials() async {
     final prefs = await SharedPreferences.getInstance();
-    final email = prefs.getString(_keySavedEmail);
-    final password = prefs.getString(_keySavedPassword);
-    if (email != null && email.isNotEmpty && password != null && password.isNotEmpty) {
-      return {'email': email, 'password': password};
+    if (prefs.containsKey(_keySavedPassword)) {
+      await prefs.remove(_keySavedPassword);
     }
     return null;
   }
@@ -144,15 +213,19 @@ class StorageService {
     String? password,
   }) async {
     _cachedToken = token;
+    await _writeSecure(_keyToken, token);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyToken, token);
+    if (prefs.containsKey(_keyToken)) {
+      await prefs.remove(_keyToken);
+    }
     user = await _storeUser(prefs, user);
 
     if (email != null && email.isNotEmpty) {
       await prefs.setString(_keySavedEmail, email.trim().toLowerCase());
     }
-    if (password != null && password.isNotEmpty) {
-      await prefs.setString(_keySavedPassword, password);
+    // Por seguridad y privacidad, nunca se persiste la contraseña en texto plano.
+    if (prefs.containsKey(_keySavedPassword)) {
+      await prefs.remove(_keySavedPassword);
     }
 
     currentUserNotifier.value = user;
@@ -171,6 +244,7 @@ class StorageService {
     currentUserNotifier.value = null;
     isAuthenticatedNotifier.value = false;
 
+    await _deleteSecure(_keyToken);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyToken);
     await prefs.remove(_keyUserData);

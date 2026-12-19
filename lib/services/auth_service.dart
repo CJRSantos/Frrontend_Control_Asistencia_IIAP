@@ -111,47 +111,47 @@ class AuthService {
     return user;
   }
 
-  static bool _isSilentLoggingIn = false;
+  static bool _isRefreshingSession = false;
 
-  /// Re-autentica de forma transparente en segundo plano si el token expiró (estilo redes sociales)
+  /// Renueva el token JWT contra `/auth/refresh` sin almacenar contraseñas en disco.
   static Future<bool> trySilentRelogin() async {
-    if (_isSilentLoggingIn) return false;
-    _isSilentLoggingIn = true;
+    await StorageService.getSavedCredentials();
+    if (_isRefreshingSession) return false;
+    final currentToken = StorageService.tokenSync ?? await StorageService.getToken();
+    if (currentToken == null || currentToken.isEmpty) return false;
+
+    _isRefreshingSession = true;
     try {
-      final creds = await StorageService.getSavedCredentials();
-      if (creds == null) return false;
-
-      final email = creds['email'];
-      final password = creds['password'];
-      if (email == null || password == null) return false;
-
-      final response = await ApiClient.post(
-        ApiConfig.authLogin,
-        body: {
-          'email': email.trim().toLowerCase(),
-          'password': password,
-        },
-        requiresAuth: false,
-      );
-
-      final token = response['access_token']?.toString() ?? '';
-      final userJson = response['user'] as Map<String, dynamic>;
-      final user = _mergeCachedProfile(UserModel.fromJson(userJson));
-
-      await StorageService.saveSession(
-        token: token,
-        user: user,
-        email: email,
-        password: password,
-      );
-      await _syncThemeFromUser(user);
-      debugPrint('Sesión revalidada silenciosamente con éxito');
-      return true;
-    } catch (e) {
-      debugPrint('Re-autenticación silenciosa en espera de conexión: $e');
+      final response = await http
+          .post(
+            Uri.parse(ApiConfig.authRefresh),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $currentToken',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final newToken = decoded['access_token']?.toString() ?? '';
+        final userJson = decoded['user'] as Map<String, dynamic>?;
+        if (newToken.isNotEmpty && userJson != null) {
+          final user = _mergeCachedProfile(UserModel.fromJson(userJson));
+          await StorageService.saveSession(
+            token: newToken,
+            user: user,
+            email: user.email,
+          );
+          await _syncThemeFromUser(user);
+          return true;
+        }
+      }
+      return false;
+    } catch (_) {
       return false;
     } finally {
-      _isSilentLoggingIn = false;
+      _isRefreshingSession = false;
     }
   }
 

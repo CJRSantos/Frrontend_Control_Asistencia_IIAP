@@ -59,17 +59,26 @@ class _SplashGateScreenState extends State<SplashGateScreen>
     final stopwatch = Stopwatch()..start();
 
     // Etapa 1: restaurar sesión y configuración base del servidor
-    await AppStartup.sessionReady;
+    try {
+      await AppStartup.sessionReady.timeout(const Duration(seconds: 4));
+    } catch (_) {}
     if (!mounted) return;
     setState(() => _progress = 0.55);
 
     // Etapa 2: cargar tema y preferencias visuales
-    await AppStartup.ready;
+    try {
+      await AppStartup.ready.timeout(const Duration(seconds: 4));
+    } catch (_) {}
     if (!mounted) return;
     setState(() => _progress = 0.85);
 
     final user = StorageService.currentUser;
-    final token = StorageService.tokenSync ?? await StorageService.getToken();
+    String? token = StorageService.tokenSync;
+    if (token == null || token.isEmpty) {
+      try {
+        token = await StorageService.getToken().timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
     if (!mounted || _hasNavigated) return;
 
     // Dejar visible la animación de carga hasta completar el mínimo configurado

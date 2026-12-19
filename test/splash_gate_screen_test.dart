@@ -18,6 +18,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: SplashGateScreen(
+            minDisplayDuration: Duration.zero,
             loginBuilder: (_) =>
                 const Scaffold(body: Text('Login destino')),
           ),
@@ -34,7 +35,9 @@ void main() {
       sessionCompleter.complete();
       await tester.pump();
       readyCompleter.complete();
-      await tester.pumpAndSettle(const Duration(milliseconds: 1700));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
 
       expect(find.text('Login destino'), findsOneWidget);
 
