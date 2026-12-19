@@ -13,6 +13,7 @@ import '../../utils/normalize_search.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_cached_avatar.dart';
 import '../../widgets/dashboard_user_header.dart';
+import '../../widgets/pdf_preview_screen.dart';
 
 class AdminAttendanceTab extends StatefulWidget {
   const AdminAttendanceTab({super.key, required this.active});
@@ -476,11 +477,18 @@ class _AdminAttendanceTabState extends State<AdminAttendanceTab>
 
     setState(() => _exportingPdf = true);
     try {
-      final savedName = await PdfReportService.exportReport(
+      final built = await PdfReportService.buildReportDocument(
         records: records,
         currentUser: user,
         dateFilter: _data!.workDate,
         reportScope: 'Control de asistencia diario',
+      );
+      if (!mounted) return;
+      final savedName = await PdfPreviewScreen.show(
+        context,
+        document: built.document,
+        fileName: built.fileName,
+        title: 'Reporte de Asistencia',
       );
       if (mounted && savedName != null) {
         ScaffoldMessenger.of(context).showSnackBar(

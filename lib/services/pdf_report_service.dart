@@ -7,7 +7,7 @@ import 'pdf_export_service.dart';
 
 class PdfReportService {
   /// Genera y abre el visor de impresión / descarga de reporte PDF institucional del IIAP
-  static Future<String?> exportReport({
+  static Future<({pw.Document document, String fileName})> buildReportDocument({
     required List<AttendanceModel> records,
     required UserModel currentUser,
     String? dateFilter,
@@ -248,10 +248,26 @@ class PdfReportService {
     final safeScope = reportScope
         .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
         .replaceAll(RegExp(r'^_|_$'), '');
-    return PdfExportService.export(
-      pdf,
-      'Reporte_Asistencias_IIAP_${safeScope}_$fileDate.pdf',
+    return (
+      document: pdf,
+      fileName: 'Reporte_Asistencias_IIAP_${safeScope}_$fileDate.pdf',
     );
+  }
+
+  /// Genera y abre el visor de impresión / descarga de reporte PDF institucional del IIAP
+  static Future<String?> exportReport({
+    required List<AttendanceModel> records,
+    required UserModel currentUser,
+    String? dateFilter,
+    String reportScope = 'Todos los registros',
+  }) async {
+    final built = await buildReportDocument(
+      records: records,
+      currentUser: currentUser,
+      dateFilter: dateFilter,
+      reportScope: reportScope,
+    );
+    return PdfExportService.export(built.document, built.fileName);
   }
 
   static pw.Widget _buildMetric(String label, String value, PdfColor color) {

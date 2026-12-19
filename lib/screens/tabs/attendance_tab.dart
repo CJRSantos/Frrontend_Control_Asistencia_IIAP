@@ -10,6 +10,7 @@ import '../../services/attendance_service.dart';
 import '../../services/pdf_report_service.dart';
 import '../../widgets/photo_viewer_dialog.dart';
 import '../../widgets/dashboard_user_header.dart';
+import '../../widgets/pdf_preview_screen.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
 
@@ -188,10 +189,17 @@ class _AttendanceTabState extends State<AttendanceTab> {
     };
     setState(() => _isGeneratingPdf = true);
     try {
-      final savedName = await PdfReportService.exportReport(
+      final built = await PdfReportService.buildReportDocument(
         records: records,
         currentUser: user,
         reportScope: scopeLabel,
+      );
+      if (!mounted) return;
+      final savedName = await PdfPreviewScreen.show(
+        context,
+        document: built.document,
+        fileName: built.fileName,
+        title: 'Reporte de Asistencia',
       );
       _showSavedReport(savedName);
     } catch (error) {
