@@ -39,12 +39,35 @@ void main() {
     expect(server, isNotNull);
     final received = <String>[];
     var promoted = false;
+    var assigned = false;
+    Map<String, dynamic> agenda() => {
+          'id': 'real-id',
+          'title': 'Jornada de campo',
+          'manager_ids': assigned ? ['manager'] : [],
+          'start_date': DateTime.now().toUtc().toIso8601String(),
+          'end_date': DateTime.now()
+              .add(const Duration(days: 1))
+              .toUtc()
+              .toIso8601String(),
+        };
     await tester.runAsync(() async {
       server!.listen((request) async {
         final response = request.response
           ..headers.contentType = ContentType.json
           ..headers.set(HttpHeaders.connectionHeader, 'close');
-        if (request.method == 'GET' && request.uri.path == '/api/users') {
+        if (request.method == 'GET' && request.uri.path == '/api/events') {
+          response.write(jsonEncode([agenda()]));
+        } else if (request.method == 'POST' &&
+            request.uri.path == '/api/events/real-id/managers') {
+          final body = jsonDecode(await utf8.decoder.bind(request).join());
+          assigned = body['user_id'] == 'manager';
+          response.write(jsonEncode(agenda()));
+        } else if (request.method == 'DELETE' &&
+            request.uri.path == '/api/events/real-id/managers/manager') {
+          assigned = false;
+          response.write(jsonEncode(agenda()));
+        } else if (request.method == 'GET' &&
+            request.uri.path == '/api/users') {
           response.write(jsonEncode([
             {
               'id': 'employee',
@@ -124,6 +147,22 @@ void main() {
     expect(find.text('Sin asignar (1)'), findsOneWidget);
     expect(find.text('Supervisión'), findsNothing);
     expect(find.text('Usuario inactivo'), findsNothing);
+
+    await tester.runAsync(() => tester.tap(find.text('Eventos')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await waitFor(find.text('Jornada de campo'));
+    await tester.pumpAndSettle();
+    for (final desired in [true, false]) {
+      await tester.runAsync(() => tester.tap(find.text('Jornada de campo')));
+      await waitFor(find.byWidgetPredicate((widget) =>
+          widget is SwitchListTile &&
+          widget.value == desired &&
+          widget.onChanged != null));
+      expect(assigned, desired);
+    }
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'analista');
     await tester.pump();

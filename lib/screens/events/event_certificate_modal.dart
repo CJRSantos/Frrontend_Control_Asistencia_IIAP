@@ -27,6 +27,11 @@ class EventCertificateModal extends StatelessWidget {
     required EventModel event,
     required EventAttendeeModel attendee,
   }) {
+    if (attendee.pendingSync || attendee.id.isEmpty || !attendee.hasRegistrationTime) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('La constancia requiere una asistencia confirmada con fecha.')));
+      return Future<void>.value();
+    }
     final width = MediaQuery.sizeOf(context).width;
     final isTablet = width >= 640;
 
@@ -74,7 +79,13 @@ class EventCertificateModal extends StatelessWidget {
     return '${hour.toString().padLeft(2, '0')}:$minute $ampm';
   }
 
-  String _getVerificationHash() {
+  static EventAttendeeModel? matchRegistration(EventModel event, String code) {
+    if (code.isEmpty) return null;
+    return event.attendees.where((a) => a.id.isNotEmpty && !a.pendingSync &&
+        a.hasRegistrationTime && verificationCode(event, a) == code).firstOrNull;
+  }
+
+  static String verificationCode(EventModel event, EventAttendeeModel attendee) {
     final identifier = attendee.userId.isNotEmpty
         ? attendee.userId
         : (attendee.documentNumber != null && attendee.documentNumber!.isNotEmpty
@@ -107,7 +118,7 @@ class EventCertificateModal extends StatelessWidget {
   }
 
   Future<String?> _exportPdf() async {
-    final certCode = _getVerificationHash();
+    final certCode = verificationCode(event, attendee);
     final doc = await createPdfDocument();
 
     const primaryColor = PdfColor.fromInt(0xFF004D40); // Verde IIAP
@@ -336,7 +347,7 @@ class EventCertificateModal extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final primary = ThemeService.primaryColor(context);
-    final certCode = _getVerificationHash();
+    final certCode = verificationCode(event, attendee);
 
     return Container(
       decoration: BoxDecoration(

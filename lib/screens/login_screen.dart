@@ -10,7 +10,6 @@ import '../widgets/app_text_field.dart';
 import 'home_screen.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
-import '../services/notification_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -71,7 +70,6 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
 
-      NotificationService.scheduleAllAttendanceReminders();
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const HomeScreen()),
@@ -137,7 +135,6 @@ class _LoginScreenState extends State<LoginScreen> {
           duration: const Duration(seconds: 2),
         ),
       );
-      NotificationService.scheduleAllAttendanceReminders();
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );

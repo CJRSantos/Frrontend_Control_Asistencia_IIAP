@@ -12,7 +12,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   Future<void> pumpHomeForRole(WidgetTester tester, UserRole role) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = role == UserRole.GESTOR_EVENTO
+        ? const Size(292, 712)
+        : const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
 
@@ -58,6 +60,24 @@ void main() {
     expect(
         find.widgetWithText(NavigationDestination, 'Personal'), findsNothing);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('Gestor opens assigned QR and attendees', (tester) async {
+    await pumpHomeForRole(tester, UserRole.GESTOR_EVENTO);
+    expect(find.text('Asistentes'), findsOneWidget);
+    expect(find.text('Asistencia'), findsNothing);
+    final qr = find.text('Mostrar QR del evento');
+    await tester.ensureVisible(qr);
+    await tester.tap(qr);
+    await tester.pumpAndSettle();
+    expect(find.byType(EventQrGeneratorScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Asistentes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Validaciones de hoy'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

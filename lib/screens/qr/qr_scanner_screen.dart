@@ -1,3 +1,5 @@
+import '../../services/event_qr_code.dart';
+import '../events/event_certificate_modal.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +21,7 @@ import '../../models/event_model.dart';
 import '../../widgets/app_button.dart';
 
 enum ScanTarget {
+  managerLookup,
   attendance,
   supervisorPromotion,
   eventAttendance,
@@ -76,6 +79,11 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     final cleanCode = rawCode.trim();
     if (cleanCode.isEmpty) return;
 
+    if (widget.target == ScanTarget.managerLookup) {
+      _isProcessing = true;
+      Navigator.of(context).pop(cleanCode);
+      return;
+    }
     var attendanceQrCode = cleanCode;
     AttendanceType? expectedAttendanceType;
     AttendanceShift? expectedAttendanceShift;
@@ -141,15 +149,8 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                   cleanCode.contains('localhost') ||
                   cleanCode.contains('192.168')));
 
-      final matchesKnownEvent = EventService.eventsNotifier.value.any(
-        (e) =>
-            e.id == cleanCode ||
-            e.qrCode == cleanCode ||
-            e.externalId == cleanCode ||
-            (cleanCode.contains(e.id) &&
-                !cleanCode.startsWith('IIAP-ASSIGN-') &&
-                !cleanCode.startsWith('IIAP-SHA-')),
-      );
+      final knownEvent = EventQrCode.resolve(EventService.eventsNotifier.value, cleanCode);
+      final matchesKnownEvent = knownEvent != null;
 
       final isEventCode = widget.target == ScanTarget.eventAttendance ||
           isEventPattern ||
@@ -160,212 +161,34 @@ class _QrScannerScreenState extends State<QrScannerScreen>
               looksLikeUuid);
 
       if (isEventCode) {
-        String? targetEventId = widget.eventId;
-        if (targetEventId == null) {
-          if (cleanCode.startsWith('IIAP-EVT-') ||
-              cleanCode.startsWith('IIAP-EVENT-')) {
-            final prefix = cleanCode.startsWith('IIAP-EVT-')
-                ? 'IIAP-EVT-'
-                : 'IIAP-EVENT-';
-            final withoutPrefix = cleanCode.substring(prefix.length);
-            final withoutQuery = withoutPrefix.split('?').first;
-
-            final events = EventService.eventsNotifier.value;
-            for (final ev in events) {
-              if (ev.id == withoutQuery ||
-                  withoutQuery.startsWith(ev.id) ||
-                  ev.id.startsWith(withoutQuery) ||
-                  (ev.qrCode != null &&
-                      (ev.qrCode == cleanCode ||
-                          cleanCode.contains(ev.qrCode!)))) {
-                targetEventId = ev.id;
-                break;
-              }
-            }
-            if (targetEventId == null) {
-              final match =
-                  RegExp(r'^(evt_\d+_\d+)').firstMatch(withoutQuery);
-              targetEventId = match != null ? match.group(1) : withoutQuery;
-            }
-          } else if (cleanCode.toUpperCase().startsWith('EVENTOS-')) {
-            final events = EventService.eventsNotifier.value;
-            for (final ev in events) {
-              if (ev.qrCode == cleanCode ||
-                  ev.externalId == cleanCode ||
-                  ev.id == cleanCode ||
-                  (ev.qrCode != null &&
-                      ev.qrCode!.toUpperCase() == cleanCode.toUpperCase())) {
-                targetEventId = ev.id;
-                break;
-              }
-            }
-            targetEventId ??= cleanCode;
-          } else if (hasEventIdParam) {
-            targetEventId = uri.queryParameters['id'] ??
-                uri.queryParameters['event_id'] ??
-                uri.queryParameters['evento'];
-          } else if (cleanCode.startsWith('event_')) {
-            targetEventId =
-                cleanCode.substring('event_'.length).split('?').first;
-          } else if (cleanCode.startsWith('evt_')) {
-            targetEventId = cleanCode.split('?').first;
-          } else if (looksLikeUuid) {
-            targetEventId = cleanCode;
-          } else {
-            final events = EventService.eventsNotifier.value;
-            for (final ev in events) {
-              if (ev.id == cleanCode ||
-                  ev.qrCode == cleanCode ||
-                  ev.externalId == cleanCode ||
-                  (ev.qrCode != null && cleanCode.contains(ev.qrCode!))) {
-                targetEventId = ev.id;
-                break;
-              }
-            }
-            targetEventId ??= cleanCode.split('?').first;
-          }
+        var target = knownEvent;
+        if (target == null && ConnectivityService.isOnline) {
+          final events = await EventService.getEvents(forceRefresh: true);
+          target = EventQrCode.resolve(events, cleanCode);
         }
-
-        if (targetEventId == null ||
-            !EventService.eventsNotifier.value
-                .any((e) => e.id == targetEventId)) {
-          if (ConnectivityService.isOnline) {
-            try {
-              await EventService.getEvents(forceRefresh: true);
-            } catch (_) {}
-          }
-          final events = EventService.eventsNotifier.value;
-          for (final ev in events) {
-            if (ev.qrCode == cleanCode ||
-                cleanCode.contains(ev.id) ||
-                (ev.qrCode != null && cleanCode.contains(ev.qrCode!)) ||
-                (targetEventId != null &&
-                    (ev.id == targetEventId ||
-                        ev.id.contains(targetEventId) ||
-                        ev.externalId == targetEventId ||
-                        ev.qrCode == targetEventId))) {
-              targetEventId = ev.id;
-              break;
-            }
-          }
-
-          if (ConnectivityService.isOnline &&
-              (targetEventId == null ||
-                  !EventService.eventsNotifier.value
-                      .any((e) => e.id == targetEventId))) {
-            if (targetEventId != null && targetEventId.isNotEmpty) {
-              try {
-                final fetched = await EventService.getEventById(targetEventId);
-                if (fetched != null) {
-                  targetEventId = fetched.id;
-                }
-              } catch (_) {}
-            }
-            if ((targetEventId == null ||
-                    !EventService.eventsNotifier.value
-                        .any((e) => e.id == targetEventId)) &&
-                cleanCode != targetEventId) {
-              try {
-                final fetched = await EventService.getEventById(cleanCode);
-                if (fetched != null) {
-                  targetEventId = fetched.id;
-                }
-              } catch (_) {}
-            }
-          }
+        if (target == null || (widget.eventId != null && widget.eventId != target.id)) {
+          throw ApiException('El QR no corresponde a un evento registrado o al evento seleccionado.');
         }
-
-        if (targetEventId != null) {
-          String? shiftParam;
-          if (cleanCode.contains('shift=')) {
-            if (uri != null && uri.queryParameters.containsKey('shift')) {
-              shiftParam = uri.queryParameters['shift'];
-            } else {
-              final shiftMatch =
-                  RegExp(r'shift=([a-zA-Z0-9_-]+)').firstMatch(cleanCode);
-              if (shiftMatch != null) {
-                shiftParam = shiftMatch.group(1);
-              }
-            }
-          }
-
-          String? titleParam;
-          String? locParam;
-          String? organizationalUnitParam;
-          String? typeParam;
-          DateTime? startParam;
-          DateTime? endParam;
-
-          if (uri != null) {
-            if (uri.queryParameters.containsKey('title')) {
-              titleParam = uri.queryParameters['title'];
-            }
-            if (uri.queryParameters.containsKey('loc')) {
-              locParam = uri.queryParameters['loc'];
-            }
-            if (uri.queryParameters.containsKey('organizational_unit')) {
-              organizationalUnitParam = uri.queryParameters['organizational_unit'];
-            }
-            if (uri.queryParameters.containsKey('type')) {
-              typeParam = uri.queryParameters['type'];
-            }
-            if (uri.queryParameters.containsKey('start')) {
-              final ms = int.tryParse(uri.queryParameters['start']!);
-              if (ms != null) {
-                startParam = DateTime.fromMillisecondsSinceEpoch(ms);
-              }
-            }
-            if (uri.queryParameters.containsKey('end')) {
-              final ms = int.tryParse(uri.queryParameters['end']!);
-              if (ms != null) {
-                endParam = DateTime.fromMillisecondsSinceEpoch(ms);
-              }
-            }
-          }
-
-          if (titleParam == null && cleanCode.contains('title=')) {
-            final m = RegExp(r'title=([^&]+)').firstMatch(cleanCode);
-            if (m != null) titleParam = Uri.decodeComponent(m.group(1)!);
-          }
-          if (locParam == null && cleanCode.contains('loc=')) {
-            final m = RegExp(r'loc=([^&]+)').firstMatch(cleanCode);
-            if (m != null) locParam = Uri.decodeComponent(m.group(1)!);
-          }
-          if (organizationalUnitParam == null && cleanCode.contains('organizational_unit=')) {
-            final m = RegExp(r'organizational_unit=([^&]+)').firstMatch(cleanCode);
-            if (m != null) organizationalUnitParam = Uri.decodeComponent(m.group(1)!);
-          }
-          if (typeParam == null && cleanCode.contains('type=')) {
-            final m = RegExp(r'type=([^&]+)').firstMatch(cleanCode);
-            if (m != null) typeParam = m.group(1);
-          }
-
-          final updatedEvent = await EventService.registerAttendance(
-            eventId: targetEventId,
-            qrCode: cleanCode,
-            shift: shiftParam,
-            eventTitle: titleParam,
-            eventLocation: locParam,
-            organizationalUnit: organizationalUnitParam,
-            eventType: typeParam,
-            startDate: startParam,
-            endDate: endParam,
-          );
-          if (!mounted) return;
-          await _showSuccessDialog(
-            title: '¡Asistencia al Evento Confirmada!',
-            message:
-                'Tu asistencia ha sido registrada exitosamente para el evento institucional:\n"${updatedEvent.title}".',
-            detail: 'Participante: ${StorageService.currentUser?.fullName ?? ""}',
-            isShaVerified: true,
-          );
-          if (mounted) Navigator.of(context).pop(true);
-          return;
-        } else if (widget.target == ScanTarget.eventAttendance || isEventCode) {
-          throw ApiException(
-            'El código QR escaneado corresponde a un evento institucional, pero no se encontró un evento activo asociado o ya ha concluido.',
-          );
+        if (!target.requiresAttendance || target.status == EventStatus.CANCELLED ||
+            target.status == EventStatus.COMPLETED || !target.isActiveNow) {
+          throw ApiException('El evento no admite registros de asistencia en este momento.');
         }
+        final updated = await EventService.registerAttendance(
+          eventId: target.id,
+          shift: uri?.queryParameters['shift'],
+        );
+        if (!mounted) return;
+        final pending = updated.attendees.any((a) =>
+            a.pendingSync && a.userId == StorageService.currentUser?.id);
+        await _showSuccessDialog(
+          title: pending ? 'Registro pendiente' : '¡Asistencia al evento confirmada!',
+          message: pending
+              ? 'Guardado en el dispositivo. Falta sincronizar con el servidor.'
+              : 'Asistencia registrada en ${updated.title}.',
+          detail: 'Participante: ${StorageService.currentUser?.fullName ?? ""}',
+        );
+        if (mounted) Navigator.of(context).pop(true);
+        return;
       }
 
       // 1. Asignación de Roles o Gestor de Eventos por QR (IIAP-ASSIGN-)
@@ -496,36 +319,6 @@ class _QrScannerScreenState extends State<QrScannerScreen>
       } on ApiException catch (attendanceError) {
         if (attendanceError.message
             .contains('no es válido o ya fue dado de baja')) {
-          try {
-            final events = EventService.eventsNotifier.value;
-            EventModel? matchedEvt;
-            for (final ev in events) {
-              if (ev.qrCode == cleanCode ||
-                  cleanCode.contains(ev.id) ||
-                  (ev.qrCode != null && cleanCode.contains(ev.qrCode!))) {
-                matchedEvt = ev;
-                break;
-              }
-            }
-            if (matchedEvt != null) {
-              final updated = await EventService.registerAttendance(
-                eventId: matchedEvt.id,
-                qrCode: cleanCode,
-              );
-              if (!mounted) return;
-              await _showSuccessDialog(
-                title: '¡Asistencia al Evento Confirmada!',
-                message:
-                    'Tu asistencia ha sido registrada exitosamente para el evento institucional:\n"${updated.title}".',
-                detail:
-                    'Participante: ${StorageService.currentUser?.fullName ?? ""}',
-                isShaVerified: true,
-              );
-              if (mounted) Navigator.of(context).pop(true);
-              return;
-            }
-          } catch (_) {}
-
           try {
             final supervisorResult =
                 await AttendanceService.scanSupervisorQr(cleanCode);
@@ -669,32 +462,28 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   }
 
   Future<void> _showCertificateValidationDialog(String rawPayload) async {
-    List<String> lines = [];
-    if (rawPayload.startsWith('http://') ||
-        rawPayload.startsWith('https://')) {
-      final uri = Uri.tryParse(rawPayload);
-      if (uri != null) {
-        final cert = uri.queryParameters['cert'] ?? '';
-        final name = uri.queryParameters['name'] ?? '';
-        final dni = uri.queryParameters['dni'] ?? '';
-        final evt = uri.queryParameters['event'] ?? '';
-        final time = uri.queryParameters['time'] ?? '';
-
-        if (name.isNotEmpty) lines.add('Participante: $name');
-        if (dni.isNotEmpty) lines.add('Documento: $dni');
-        if (evt.isNotEmpty) lines.add('Evento: $evt');
-        if (time.isNotEmpty) lines.add('Acreditación: $time');
-        if (cert.isNotEmpty) lines.add('Código Validación: $cert');
-      }
+    final params = Uri.tryParse(rawPayload)?.queryParameters;
+    final eventId = params?['id'];
+    final code = params?['cert'] ?? '';
+    if (eventId == null || !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(eventId) ||
+        code.isEmpty) {
+      throw ApiException('La constancia no incluye un evento y código verificables.');
     }
-
-    if (lines.isEmpty) {
-      lines = rawPayload
-          .split('\n')
-          .map((l) => l.trim())
-          .where((l) => l.isNotEmpty && !l.startsWith('---'))
-          .toList();
+    final event = await EventService.getEventById(eventId);
+    if (!mounted) return;
+    if (event == null || event.id != eventId) {
+      throw ApiException('El servidor no pudo confirmar el evento.');
     }
+    final attendee = EventCertificateModal.matchRegistration(event, code);
+    if (attendee == null) {
+      throw ApiException('No hay una asistencia confirmada que coincida con la constancia.');
+    }
+    final lines = [
+      'Participante: ${attendee.userName}',
+      'Evento: ${event.title}',
+      'Acreditación: ${attendee.registeredAt.toLocal()}',
+      'Código: $code',
+    ];
 
     await showDialog(
       context: context,
@@ -710,7 +499,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
           child: const Icon(Icons.verified_rounded,
               color: Color(0xFF16A34A), size: 40),
         ),
-        title: const Text('Constancia Oficial IIAP',
+        title: const Text('Registro de asistencia IIAP',
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         content: SingleChildScrollView(
@@ -735,7 +524,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                         color: Color(0xFF16A34A), size: 16),
                     SizedBox(width: 6),
                     Text(
-                      'CERTIFICADO AUTÉNTICO Y VÁLIDO',
+                      'ASISTENCIA CONFIRMADA',
                       style: TextStyle(
                           color: Color(0xFF16A34A),
                           fontWeight: FontWeight.bold,
@@ -907,13 +696,17 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   void _openManualInputDialog() {
     final textCtrl = TextEditingController();
 
-    final String manualTitle = widget.target == ScanTarget.eventAttendance
+    final String manualTitle = widget.target == ScanTarget.managerLookup
+        ? 'Consultar código'
+        : widget.target == ScanTarget.eventAttendance
         ? 'Ingreso de Código de Evento'
         : (widget.target == ScanTarget.attendance
             ? 'Ingreso de Código QR / Hash'
             : 'Código de Designación');
 
-    final String manualDescription = widget.target == ScanTarget.eventAttendance
+    final String manualDescription = widget.target == ScanTarget.managerLookup
+        ? 'Ingresa el código del evento, ID o documento del asistente.'
+        : widget.target == ScanTarget.eventAttendance
         ? 'Ingresa o pega el código QR, URL o ID del evento institucional:'
         : 'Pega el código emitido por el Administrador / Supervisor:';
 
@@ -1038,6 +831,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   Widget build(BuildContext context) {
     final String title;
     switch (widget.target) {
+      case ScanTarget.managerLookup:
+        title = 'Consultar evento o asistente';
+        break;
       case ScanTarget.attendance:
       case ScanTarget.eventAttendance:
         title = 'Escáner QR';
@@ -1097,7 +893,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                       ),
                       const SizedBox(height: 18),
                       Text(
-                        isAttendance
+                        widget.target == ScanTarget.managerLookup
+                            ? title
+                            : isAttendance
                             ? 'Registro de Asistencia'
                             : 'Ascenso a Supervisor',
                         style: const TextStyle(
@@ -1106,7 +904,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'En Windows puedes registrar tu asistencia pegando el código o enlace oficial del evento, o usando una lectora USB de códigos QR.',
+                        widget.target == ScanTarget.managerLookup
+                            ? 'Pega el código de evento o documento de un asistente para consultar los registros.'
+                            : 'En Windows puedes registrar tu asistencia pegando el código o enlace oficial del evento, o usando una lectora USB de códigos QR.',
                         style: TextStyle(
                           fontSize: 13,
                           color: isDark
@@ -1340,12 +1140,14 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 36),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 36),
                       child: Text(
-                        'Apunta la cámara al código QR del punto de acceso',
+                        widget.target == ScanTarget.managerLookup
+                            ? 'Escanea el QR del evento o del asistente'
+                            : 'Apunta la cámara al código QR del punto de acceso',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 15.5,
                           fontWeight: FontWeight.w600,
@@ -1357,7 +1159,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 36),
                       child: Text(
-                        'El registro se validará automáticamente al detectarlo.',
+                        widget.target == ScanTarget.managerLookup
+                            ? 'Consulta registros o ingresa un DNI de 8 dígitos.'
+                            : 'El registro se validará automáticamente al detectarlo.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.62),

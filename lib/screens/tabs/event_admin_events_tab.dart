@@ -1,5 +1,4 @@
 import '../../widgets/app_snack_bar.dart';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../widgets/dashboard_user_header.dart';
@@ -162,7 +161,7 @@ class _EventAdminEventsTabState extends State<EventAdminEventsTab> {
   }
 
   String _attendeesLabel(EventModel event, DateTime now) {
-    final count = math.max(event.attendeesCount, event.attendees.length);
+    final count = event.confirmedAttendeesCount;
     if (_isActive(event, now)) {
       return '$count ${count == 1 ? 'asistente validado' : 'asistentes validados'}';
     }

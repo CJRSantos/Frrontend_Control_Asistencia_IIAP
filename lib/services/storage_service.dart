@@ -45,14 +45,7 @@ class StorageService {
     if (userJson != null && userJson.isNotEmpty) {
       try {
         final map = jsonDecode(userJson) as Map<String, dynamic>;
-        var user = UserModel.fromJson(map);
-        // Si el usuario en caché aún tenía el rol forzado a SUPERVISOR de la prueba previa, revertir a USER
-        if (user.role == UserRole.SUPERVISOR &&
-            (user.fullName.toLowerCase().contains('christopher') ||
-                user.fullName.toLowerCase().contains('rengifo'))) {
-          user = user.copyWith(role: UserRole.USER);
-          await prefs.setString(_keyUserData, jsonEncode(user.toJson()));
-        }
+        final user = UserModel.fromJson(map);
         currentUserNotifier.value = user;
         isAuthenticatedNotifier.value = (token != null && token.isNotEmpty);
       } catch (e) {

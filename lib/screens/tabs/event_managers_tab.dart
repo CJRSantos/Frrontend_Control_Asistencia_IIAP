@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../widgets/dashboard_user_header.dart';
 
 import '../../models/user_model.dart';
+import '../../models/event_model.dart';
 import '../../services/api_client.dart';
+import '../../services/event_service.dart';
 import '../../services/storage_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/users_service.dart';
@@ -244,7 +246,9 @@ class _EventManagersTabState extends State<EventManagersTab> {
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: Chip(
-                          label: Text(managers == 1 ? '1 gestor' : '$managers gestores'),
+                          label: Text(managers == 1
+                              ? '1 gestor'
+                              : '$managers gestores'),
                         ),
                       ),
                     _card(
@@ -470,16 +474,29 @@ class _EventManagersTabState extends State<EventManagersTab> {
                 ),
               ),
               if (manager)
-                TextButton(
-                  onPressed: _saving || _loading || _loadError != null
-                      ? null
-                      : () => _revoke(user),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: colors.error,
+                Column(children: [
+                  TextButton(
+                    onPressed: _saving || _loading || _loadError != null
+                        ? null
+                        : () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            showDragHandle: true,
+                            builder: (_) => _EventAssignments(manager: user)),
+                    child: const Text('Eventos'),
                   ),
-                  child: const Text('Quitar'),
-                )
+                  TextButton(
+                    onPressed: _saving || _loading || _loadError != null
+                        ? null
+                        : () => _revoke(user),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      foregroundColor: colors.error,
+                    ),
+                    child: const Text('Quitar'),
+                  ),
+                ])
               else
                 Icon(
                     selected
@@ -505,5 +522,112 @@ class _EventManagersTabState extends State<EventManagersTab> {
       ),
       child: child,
     );
+  }
+}
+
+class _EventAssignments extends StatefulWidget {
+  final UserModel manager;
+  const _EventAssignments({required this.manager});
+
+  @override
+  State<_EventAssignments> createState() => _EventAssignmentsState();
+}
+
+class _EventAssignmentsState extends State<_EventAssignments> {
+  bool busy = true;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await EventService.getEvents(forceRefresh: true);
+      if (EventService.eventsServerConfirmedNotifier.value != true) {
+        throw StateError('Agenda sin confirmar');
+      }
+    } catch (_) {
+      error = 'No se pudo consultar la agenda del servidor.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> change(EventModel event, bool assigned) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await EventService.setManagerAssignment(event.id, widget.manager.id,
+          assigned: assigned);
+    } catch (e) {
+      error = e is ApiException ? e.message : 'No se pudo confirmar el cambio.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FractionallySizedBox(
+        heightFactor: .76,
+        child: SafeArea(
+          child: Column(children: [
+            ListTile(
+                title: const Text('Eventos asignados'),
+                subtitle: Text(widget.manager.fullName),
+                trailing: IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close))),
+            if (busy) const LinearProgressIndicator(),
+            if (error != null)
+              ListTile(
+                  title: Text(error!),
+                  trailing: TextButton(
+                      onPressed: refresh, child: const Text('Reintentar'))),
+            Expanded(
+                child: ValueListenableBuilder<List<EventModel>>(
+              valueListenable: EventService.eventsNotifier,
+              builder: (context, events, _) {
+                final now = DateTime.now();
+                final available = events
+                    .where((e) =>
+                        e.assignedTo(widget.manager.id) ||
+                        (!e.pendingCreation &&
+                            e.status != EventStatus.CANCELLED &&
+                            e.status != EventStatus.COMPLETED &&
+                            e.endDate.isAfter(now)))
+                    .toList();
+                if (available.isEmpty) {
+                  if (busy || error != null) return const SizedBox.shrink();
+                  return const Center(
+                      child: Text('No hay eventos vigentes para asignar.'));
+                }
+                return ListView.builder(
+                    itemCount: available.length,
+                    itemBuilder: (context, index) {
+                      final e = available[index];
+                      final assigned = e.assignedTo(widget.manager.id);
+                      return SwitchListTile(
+                        value: assigned,
+                        title: Text(e.title),
+                        subtitle: Text(MaterialLocalizations.of(context)
+                            .formatMediumDate(e.startDate)),
+                        onChanged: busy || error != null
+                            ? null
+                            : (value) => change(e, value),
+                      );
+                    });
+              },
+            )),
+          ]),
+        ));
   }
 }

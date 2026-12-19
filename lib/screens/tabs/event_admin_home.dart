@@ -1,6 +1,5 @@
 import '../../widgets/dashboard_greeting.dart';
 import '../../widgets/dashboard_qr_card.dart';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -197,7 +196,7 @@ class EventAdminHome extends StatelessWidget {
         weeklyCount++;
       }
       if (event.startDate.isBefore(tomorrow) && event.endDate.isAfter(today)) {
-        attendees += math.max(event.attendeesCount, event.attendees.length);
+        attendees += event.confirmedAttendeesCount;
         final location = event.location.trim();
         if (location.isNotEmpty) venues.add(location);
       }

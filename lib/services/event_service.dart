@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import '../models/event_model.dart';
+import '../models/user_model.dart';
 import 'api_client.dart';
 import 'storage_service.dart';
 import 'connectivity_service.dart';
@@ -65,12 +66,15 @@ class EventService {
   static Future<List<EventModel>> getEvents({bool forceRefresh = false}) {
     if (forceRefresh) {
       _nextLiveRetry = null;
-      return _eventsRefresh ??= _fetchEvents(forceRefresh: true).whenComplete(() {
+      return _eventsRefresh ??=
+          _fetchEvents(forceRefresh: true).whenComplete(() {
         _eventsRefresh = null;
       });
     }
     final retryAt = _nextLiveRetry;
-    if (retryAt != null && DateTime.now().isBefore(retryAt) && eventsNotifier.value.isNotEmpty) {
+    if (retryAt != null &&
+        DateTime.now().isBefore(retryAt) &&
+        eventsNotifier.value.isNotEmpty) {
       return Future<List<EventModel>>.value(eventsNotifier.value);
     }
     return _eventsRefresh ??= _fetchEvents().whenComplete(() {
@@ -88,7 +92,8 @@ class EventService {
       final cleanList =
           localList.where((e) => !e.id.startsWith('evt_seed_')).toList();
       cleanList.sort((a, b) => b.startDate.compareTo(a.startDate));
-      if (cleanList.isNotEmpty && beforeCacheRead.isEmpty &&
+      if (cleanList.isNotEmpty &&
+          beforeCacheRead.isEmpty &&
           identical(beforeCacheRead, eventsNotifier.value)) {
         eventsNotifier.value = cleanList;
       }
@@ -116,6 +121,11 @@ class EventService {
       }
 
       if (rawList != null) {
+        if (rawList.any((item) =>
+            item is! Map<String, dynamic> ||
+            (item['id'] ?? '').toString().trim().isEmpty)) {
+          throw const FormatException('La agenda recibida está incompleta.');
+        }
         final modalityOverrides = await _loadModalityOverrides();
         final list = rawList
             .whereType<Map<String, dynamic>>()
@@ -145,6 +155,11 @@ class EventService {
                 (e.externalId == null ||
                     !_deletedEventIds.contains(e.externalId)))
             .toList();
+
+        if (list.map((e) => e.id).toSet().length != list.length) {
+          throw const FormatException(
+              'La agenda contiene identificadores repetidos.');
+        }
 
         // Solo preservar eventos cuya creación aún está pendiente. El prefijo evt_
         // por sí solo no significa que el evento siga siendo local: el servidor
@@ -183,7 +198,7 @@ class EventService {
 
         if (hasChanges) {
           eventsNotifier.value = merged;
-          await _saveToLocalCache(merged);
+          await _saveToLocalCache(merged, force: true);
         }
         eventsServerConfirmedNotifier.value = true;
 
@@ -281,7 +296,8 @@ class EventService {
   static Future<EventModel?> getEventById(String eventId) async {
     try {
       final response = await ApiClient.get(ApiConfig.eventById(eventId));
-      if (response != null && response is Map<String, dynamic>) {
+      if (response is Map<String, dynamic> &&
+          response['id']?.toString() == eventId) {
         var serverEvent = EventModel.fromJson(response);
         final existing = eventsNotifier.value.cast<EventModel?>().firstWhere(
               (e) => e?.id == eventId,
@@ -327,8 +343,7 @@ class EventService {
   }) async {
     final currentUser = StorageService.currentUser;
     if (currentUser == null || !currentUser.canManageEvents) {
-      throw ApiException(
-          'Tu rol no tiene permiso para crear eventos.', 403);
+      throw ApiException('Tu rol no tiene permiso para crear eventos.', 403);
     }
 
     final newId =
@@ -345,6 +360,7 @@ class EventService {
 
     final event = EventModel(
       id: newId,
+      pendingCreation: true,
       title: title.trim(),
       description: description.trim(),
       location: location.trim(),
@@ -451,8 +467,21 @@ class EventService {
     return event;
   }
 
+  static void _requireAssignmentForManager(String eventId) {
+    final user = StorageService.currentUser;
+    if (user == null || user.role != UserRole.GESTOR_EVENTO) return;
+    final authorized = eventsNotifier.value.any((event) =>
+        event.id == eventId &&
+        event.canUserManageEvent(user.id, user.role.name));
+    if (!authorized) {
+      throw ApiException(
+          'No tienes asignado este evento. Actualiza la agenda.', 403);
+    }
+  }
+
   /// Actualiza un evento
   static Future<EventModel> updateEvent(EventModel event) async {
+    _requireAssignmentForManager(event.id);
     if (event.isEventosMirror) {
       throw ApiException(
           'Este evento se administra desde el Sistema de Eventos.', 409);
@@ -533,10 +562,10 @@ class EventService {
 
   /// Elimina o cancela un evento
   static Future<void> deleteEvent(String eventId) async {
+    _requireAssignmentForManager(eventId);
     final currentUser = StorageService.currentUser;
     if (currentUser?.canManageEvents != true) {
-      throw ApiException(
-          'Tu rol no tiene permiso para eliminar eventos.', 403);
+      throw ApiException('Tu rol no tiene permiso para eliminar eventos.', 403);
     }
 
     final cleanId = eventId.trim();
@@ -669,11 +698,11 @@ class EventService {
     required String eventId,
     required String attendeeId,
   }) async {
+    _requireAssignmentForManager(eventId);
     final currentUser = StorageService.currentUser;
     if (currentUser?.canManageEvents != true) {
       throw ApiException(
-          'Tu rol no tiene permiso para eliminar participantes.',
-          403);
+          'Tu rol no tiene permiso para eliminar participantes.', 403);
     }
 
     final pendingIds = await _getPendingOfflineEventIds();
@@ -760,6 +789,7 @@ class EventService {
     String? notes,
     String? shift,
   }) async {
+    _requireAssignmentForManager(eventId);
     final currentUser = StorageService.currentUser;
     if (currentUser?.canManageEvents != true) {
       throw ApiException(
@@ -796,6 +826,14 @@ class EventService {
             'El servidor no devolvió el evento actualizado.', 502);
       }
       final updated = EventModel.fromJson(res);
+      if (updated.id != eventId ||
+          !updated.attendees.any((a) =>
+              a.documentNumber?.trim() == documentNumber.trim() &&
+              a.userEmail.trim().toLowerCase() == email.trim().toLowerCase() &&
+              (shift == null || shift.isEmpty || a.shift == shift))) {
+        throw ApiException(
+            'No se pudo confirmar al asistente en el evento.', 502);
+      }
       _updateLocalList(updated);
       await _saveToLocalCache(eventsNotifier.value, force: true);
       return updated;
@@ -861,27 +899,22 @@ class EventService {
   /// Registra la asistencia de un colaborador a un evento (Soporte Offline y Multi-Dispositivo)
   static Future<EventModel> registerAttendance({
     required String eventId,
-    String? qrCode,
     String? shift,
-    String? eventTitle,
-    String? eventLocation,
-    String? organizationalUnit,
-    String? eventType,
-    DateTime? startDate,
-    DateTime? endDate,
   }) async {
     final currentUser = StorageService.currentUser;
     if (currentUser == null) {
       throw ApiException('Debes iniciar sesión para marcar asistencia.', 401);
     }
     if (!currentUser.canConfirmEventAttendance) {
-      throw ApiException('Tu rol no permite confirmar asistencia propia en eventos.', 403);
+      throw ApiException(
+          'Tu rol no permite confirmar asistencia propia en eventos.', 403);
     }
 
-    final safeEmail = (currentUser.email.isNotEmpty &&
-            currentUser.email.contains('@'))
-        ? currentUser.email.trim().toLowerCase()
-        : '${(currentUser.documentNumber?.isNotEmpty == true ? currentUser.documentNumber : currentUser.id)}@iiap.gob.pe';
+    final safeEmail = currentUser.email.trim().toLowerCase();
+    if (!safeEmail.contains('@')) {
+      throw ApiException(
+          'Completa tu correo en Perfil antes de registrar asistencia.');
+    }
 
     // 1. Intentar llamada al backend si hay conectividad
     if (ConnectivityService.isOnline) {
@@ -906,51 +939,22 @@ class EventService {
             'El servidor no devolvió el evento actualizado.', 502);
       }
       final updated = EventModel.fromJson(res);
+      if (updated.id != eventId ||
+          !updated.isUserModelRegistered(currentUser, shift: shift)) {
+        throw ApiException(
+            'No se pudo confirmar tu asistencia en el evento.', 502);
+      }
       _updateLocalList(updated);
       await _saveToLocalCache(eventsNotifier.value, force: true);
       return updated;
     }
 
-    // 2. Fallback de registro local (Offline-First o evento no sincronizado en backend aún)
-    var list = List<EventModel>.from(eventsNotifier.value);
-    var idx = list.indexWhere((e) => e.id == eventId);
+    // Sin conexión solo se admite un evento ya guardado por la aplicación.
+    final list = List<EventModel>.from(eventsNotifier.value);
+    final idx = list.indexWhere((e) => e.id == eventId);
     if (idx == -1) {
-      if (ConnectivityService.isOnline) {
-        try {
-          await getEvents(forceRefresh: true);
-        } catch (_) {}
-      }
-      list = List<EventModel>.from(eventsNotifier.value);
-      idx = list.indexWhere((e) => e.id == eventId);
-    }
-
-    // Si el evento no existía en este teléfono, lo reconstruimos al instante con la información del QR
-    if (idx == -1) {
-      final reconstructed = EventModel(
-        id: eventId,
-        title: (eventTitle != null && eventTitle.isNotEmpty)
-            ? eventTitle
-            : 'Evento Institucional IIAP',
-        description: 'Evento registrado mediante código QR institucional.',
-        location: (eventLocation != null && eventLocation.isNotEmpty)
-            ? eventLocation
-            : 'IIAP - Sede Central',
-        startDate: startDate ?? DateTime.now(),
-        endDate: endDate ?? DateTime.now().add(const Duration(hours: 3)),
-        type: EventType.fromString(eventType),
-        requiresAttendance: true,
-        qrCode: qrCode ?? 'IIAP-EVT-$eventId',
-        createdById: 'SYNC',
-        createdByName: 'Administración IIAP',
-        createdByRole: 'ADMIN',
-        createdAt: DateTime.now(),
-        status: EventStatus.UPCOMING,
-        attendeesCount: 0,
-        attendees: [],
-        organizationalUnit: organizationalUnit,
-      );
-      list.insert(0, reconstructed);
-      idx = 0;
+      throw ApiException(
+          'Conéctate para verificar este evento antes de registrar asistencia.');
     }
 
     final targetEvent = list[idx];
@@ -976,7 +980,7 @@ class EventService {
       isExternal: false,
       shift: shift,
       registeredAt: DateTime.now(),
-      notes: 'Asistencia confirmada exitosamente',
+      notes: null,
     );
 
     final updatedAttendees =
@@ -1061,6 +1065,7 @@ class EventService {
           prefs.getStringList(_pendingOfflineAttendeesKey) ?? [];
       final item = {
         'event_id': eventId,
+        'operator_id': StorageService.currentUser?.id,
         'attendee': attendee.toJson(),
       };
       currentList.add(jsonEncode(item));
@@ -1074,7 +1079,11 @@ class EventService {
 
   /// Sincroniza eventos creados y asistencias pendientes cuando hay conexión a Internet
   static Future<void> syncPendingEventData() async {
-    if (_isSyncingEvents) return;
+    if (_isSyncingEvents ||
+        !ConnectivityService.isOnline ||
+        StorageService.currentUser == null) {
+      return;
+    }
     _isSyncingEvents = true;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1086,29 +1095,31 @@ class EventService {
         for (final raw in pendingEvents) {
           try {
             final json = jsonDecode(raw);
-            final response = await ApiClient.post(
-              ApiConfig.eventsAll,
-              body: {
-                'title': json['title'],
-                'description': json['description'],
-                'location': json['location'],
-                'start_date': json['start_date'] ?? json['startDate'],
-                'end_date': json['end_date'] ?? json['endDate'],
-                'type': json['type'],
-                'requires_attendance': json['requires_attendance'] ??
-                    json['requiresAttendance'] ??
-                    true,
-                'qr_code': json['qr_code'] ?? json['qrCode'],
-                if (json['created_by_name'] != null)
-                  'created_by_name': json['created_by_name'],
-                if (json['custom_type'] != null)
-                  'custom_type': json['custom_type'],
-                if (json['organizational_unit'] != null)
-                  'organizational_unit': json['organizational_unit'],
-                if (json['shifts'] != null) 'shifts': json['shifts'],
-                if (json['image_url'] != null) 'image_url': json['image_url'],
-              },
-            );
+            if (json['created_by_id'] != StorageService.currentUser?.id) {
+              remainingEvents.add(raw);
+              continue;
+            }
+            final response = await _postEventWithModalityFallback({
+              'title': json['title'],
+              'description': json['description'],
+              'location': json['location'],
+              'start_date': json['start_date'] ?? json['startDate'],
+              'end_date': json['end_date'] ?? json['endDate'],
+              'type': json['type'],
+              if (json['modality'] != null) 'modality': json['modality'],
+              'requires_attendance': json['requires_attendance'] ??
+                  json['requiresAttendance'] ??
+                  true,
+              'qr_code': json['qr_code'] ?? json['qrCode'],
+              if (json['created_by_name'] != null)
+                'created_by_name': json['created_by_name'],
+              if (json['custom_type'] != null)
+                'custom_type': json['custom_type'],
+              if (json['organizational_unit'] != null)
+                'organizational_unit': json['organizational_unit'],
+              if (json['shifts'] != null) 'shifts': json['shifts'],
+              if (json['image_url'] != null) 'image_url': json['image_url'],
+            });
             final responseMap = response is Map<String, dynamic>
                 ? response
                 : response is Map
@@ -1123,6 +1134,12 @@ class EventService {
             }
 
             var syncedEvent = EventModel.fromJson(eventMap);
+            final modality =
+                EventModality.fromString(json['modality']?.toString());
+            if (syncedEvent.modality == null && modality != null) {
+              syncedEvent = syncedEvent.copyWith(modality: modality);
+              await _saveModalityOverride(syncedEvent.id, modality);
+            }
             final localId = json['id']?.toString() ?? '';
             final localImage = json['image_url'] ?? json['imageUrl'];
             if ((syncedEvent.imageUrl == null ||
@@ -1191,23 +1208,27 @@ class EventService {
           try {
             final item = jsonDecode(raw);
             final eventId = item['event_id'];
-            final att = item['attendee'];
-            String attEmail =
-                (att['user_email'] ?? att['userEmail'] ?? '').toString().trim();
-            if (!attEmail.contains('@')) {
-              final doc = (att['document_number'] ??
-                      att['documentNumber'] ??
-                      'participante')
-                  .toString()
-                  .trim();
-              attEmail = '$doc@iiap.gob.pe';
+            if (item['operator_id'] != null &&
+                item['operator_id'] != StorageService.currentUser?.id) {
+              remainingAttendees.add(raw);
+              continue;
             }
-            await ApiClient.post(
+            final att = item['attendee'];
+            final attEmail =
+                (att['user_email'] ?? att['userEmail'] ?? '').toString().trim();
+            final time = DateTime.tryParse(
+                (att['registered_at'] ?? att['registeredAt'] ?? '').toString());
+            final name =
+                (att['user_name'] ?? att['userName'] ?? '').toString().trim();
+            if (!attEmail.contains('@') || time == null || name.isEmpty) {
+              remainingAttendees.add(raw);
+              continue;
+            }
+            final response = await ApiClient.post(
               ApiConfig.eventRegisterAttendance(eventId),
               body: {
                 'user_id': att['user_id'] ?? att['userId'] ?? '',
-                'user_name':
-                    att['user_name'] ?? att['userName'] ?? 'Participante',
+                'user_name': name,
                 'user_email': attEmail,
                 'document_number':
                     att['document_number'] ?? att['documentNumber'] ?? '',
@@ -1224,11 +1245,15 @@ class EventService {
                 if (att['institution'] != null)
                   'institution': att['institution'],
                 if (att['notes'] != null) 'notes': att['notes'],
-                'registered_at': att['registered_at'] ??
-                    att['registeredAt'] ??
-                    DateTime.now().toUtc().toIso8601String(),
+                'registered_at': time.toUtc().toIso8601String(),
               },
             );
+            if (response is! Map<String, dynamic> ||
+                response['id'] != eventId) {
+              throw ApiException('El servidor no confirmó el registro.', 502);
+            }
+            _updateLocalList(EventModel.fromJson(response));
+            await _saveToLocalCache(eventsNotifier.value, force: true);
             debugPrint(
                 '[EventSync] Asistencia de participante ${att['user_name']} sincronizada con éxito.');
           } catch (e) {
@@ -1261,38 +1286,28 @@ class EventService {
     return [];
   }
 
-  /// Asigna un nuevo gestor al evento (sin límite)
-  static Future<void> addEventManager(String eventId, String userId) async {
-    await ApiClient.post(ApiConfig.eventManagers(eventId), body: {
-      'user_id': userId,
-    });
-    final list = List<EventModel>.from(eventsNotifier.value);
-    final idx = list.indexWhere((e) => e.id == eventId);
-    if (idx != -1) {
-      final evt = list[idx];
-      if (!evt.managerIds.contains(userId)) {
-        final updated = evt.copyWith(managerIds: [...evt.managerIds, userId]);
-        list[idx] = updated;
-        eventsNotifier.value = list;
-        await _saveToLocalCache(list);
-      }
+  static Future<void> setManagerAssignment(String eventId, String userId,
+      {required bool assigned}) async {
+    if (StorageService.currentUser?.isAdminEvento != true) {
+      throw ApiException(
+          'Solo un administrador puede modificar asignaciones.', 403);
     }
-  }
-
-  /// Remueve un gestor asignado al evento
-  static Future<void> removeEventManager(String eventId, String userId) async {
-    await ApiClient.delete(ApiConfig.eventRemoveManager(eventId, userId));
-    final list = List<EventModel>.from(eventsNotifier.value);
-    final idx = list.indexWhere((e) => e.id == eventId);
-    if (idx != -1) {
-      final evt = list[idx];
-      final updated = evt.copyWith(
-        managerIds: evt.managerIds.where((id) => id != userId).toList(),
-      );
-      list[idx] = updated;
-      eventsNotifier.value = list;
-      await _saveToLocalCache(list);
+    final response = assigned
+        ? await ApiClient.post(ApiConfig.eventManagers(eventId),
+            body: {'user_id': userId})
+        : await ApiClient.delete(ApiConfig.eventRemoveManager(eventId, userId));
+    if (response is! Map<String, dynamic> ||
+        response['id'] != eventId ||
+        (!response.containsKey('manager_ids') &&
+            !response.containsKey('managerIds'))) {
+      throw ApiException('El servidor no confirmó la asignación.', 502);
     }
+    final updated = EventModel.fromJson(response);
+    if (updated.assignedTo(userId) != assigned) {
+      throw ApiException('El servidor devolvió una asignación diferente.', 502);
+    }
+    _updateLocalList(updated);
+    await _saveToLocalCache(eventsNotifier.value, force: true);
   }
 
   // --- Helpers de Caché Local ---
@@ -1327,6 +1342,7 @@ class EventService {
         if (decoded is List) {
           return decoded
               .whereType<Map<String, dynamic>>()
+              .where((json) => json['created_by_id'] != 'SYNC')
               .map((json) => EventModel.fromJson(json))
               .toList();
         }

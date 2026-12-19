@@ -11,6 +11,30 @@ class EventQrCode {
   final DateTime issuedAt;
   final String reference;
 
+  static EventModel? resolve(Iterable<EventModel> events, String raw) {
+    final code = raw.trim();
+    if (code.isEmpty) return null;
+    final uri = Uri.tryParse(code);
+    final params = uri?.queryParameters;
+    if (params?.containsKey('cert') == true) return null;
+    final base = code.split('?').first;
+    final id = params?['id'] ??
+        params?['event_id'] ??
+        params?['evento'] ??
+        base.replaceFirst(RegExp(r'^IIAP-(EVT|EVENT)-'), '');
+    if (id.isEmpty) return null;
+    final matches = events.where((event) =>
+        event.id.isNotEmpty &&
+        !event.id.startsWith('evt_seed_') &&
+        (event.id == id ||
+            event.externalId == id ||
+            event.qrCode == code ||
+            event.qrCode == base ||
+            event.qrCode == id ||
+            'event_${event.id}' == base));
+    return matches.length == 1 ? matches.first : null;
+  }
+
   static String? defaultShiftFor(EventModel event, DateTime now) {
     final shifts = event.shifts.where((shift) => shift.enabled);
     if (shifts.isEmpty) return null;
@@ -50,7 +74,9 @@ class EventQrCode {
   ) {
     final unique = <String, EventModel>{
       for (final event in events)
-        if (event.id.trim().isNotEmpty &&
+        if (!event.pendingCreation &&
+            !event.id.startsWith('evt_seed_') &&
+            event.id.trim().isNotEmpty &&
             event.requiresAttendance &&
             event.status != EventStatus.CANCELLED &&
             event.status != EventStatus.COMPLETED &&

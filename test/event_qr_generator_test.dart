@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 void main() {
-  for (final role in [UserRole.ADMIN_EVENTO, UserRole.ADMIN]) {
+  for (final role in [UserRole.ADMIN_EVENTO, UserRole.ADMIN, UserRole.GESTOR_EVENTO]) {
     testWidgets(
         '$role changes the QR and count when a different event is chosen',
         (tester) async {
@@ -46,6 +46,7 @@ void main() {
             endDate: now.add(const Duration(hours: 1)),
             type: EventType.REUNION,
             modality: mode,
+            managerIds: [admin.id],
             createdById: 'other-organizer',
             createdByName: admin.fullName,
             createdByRole: admin.role.name,

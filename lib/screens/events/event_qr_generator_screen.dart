@@ -37,13 +37,13 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   bool _sharing = false;
   String? _confirmedCountId;
 
-  UserModel? get _admin {
+  UserModel? get _operator {
     final user = StorageService.currentUser;
-    return user?.isAdminEvento == true ? user : null;
+    return user?.isGestorEvento == true ? user : null;
   }
 
   List<EventModel> get _events {
-    final user = _admin;
+    final user = _operator;
     if (user == null) return const [];
     return EventQrCode.eligibleEvents(
       EventService.eventsNotifier.value,
@@ -84,7 +84,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   }
 
   Future<void> _reloadEvents() async {
-    if (_loadingEvents || _admin == null || !ConnectivityService.isOnline) {
+    if (_loadingEvents || _operator == null || !ConnectivityService.isOnline) {
       return;
     }
     setState(() => _loadingEvents = true);
@@ -100,7 +100,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
 
   void _connectionChanged() {
     if (!ConnectivityService.isOnline) _confirmedCountId = null;
-    if (ConnectivityService.isOnline && _events.isEmpty && _admin != null) {
+    if (ConnectivityService.isOnline && _events.isEmpty && _operator != null) {
       _reloadEvents();
     }
     _syncSelection(refreshCount: true);
@@ -232,7 +232,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
     final event = _selectedFrom(events);
     final active = event != null && !event.startDate.isAfter(DateTime.now());
     final accent = ThemeService.primaryColor(context);
-    final canAccess = _admin != null;
+    final canAccess = _operator != null;
     final compactHeader = MediaQuery.sizeOf(context).width < 350 ||
         MediaQuery.textScalerOf(context).scale(18) > 22;
     final payload = event == null
@@ -393,7 +393,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   Widget _emptyCard(BuildContext context, {required bool canAccess}) {
     final online = ConnectivityService.isOnline;
     final message = !canAccess
-        ? 'Solo los administradores de eventos y del IIAP pueden generar estos códigos.'
+        ? 'Tu rol no permite generar estos códigos.'
         : _loadingEvents
             ? 'Consultando la agenda de eventos…'
             : !online
@@ -529,7 +529,7 @@ class _EventQrGeneratorScreenState extends State<EventQrGeneratorScreen> {
   }
 
   Widget _attendeesCard(BuildContext context, EventModel event) {
-    final count = math.max(event.attendeesCount, event.attendees.length);
+    final count = event.confirmedAttendeesCount;
     final accent = ThemeService.primaryColor(context);
     final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

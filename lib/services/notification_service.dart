@@ -2,11 +2,14 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding, AppLifecycleState;
+import '../models/user_model.dart';
+import 'storage_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:local_notifier/local_notifier.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/attendance_model.dart';
 import '../models/event_model.dart';
@@ -264,8 +267,20 @@ class NotificationService {
       'Avisos anticipados de eventos, talleres y capacitaciones';
 
   /// Inicializa el motor de notificaciones para Android, iOS y Windows
-  static Future<void> init() async {
-    if (_isInitialized) return;
+  static Future<void>? _initializing;
+
+  static bool get _canInitialize =>
+      kIsWeb || !Platform.isAndroid ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  static Future<void> init() {
+    if (_isInitialized || !_canInitialize) return Future<void>.value();
+    return _initializing ??= _initialize().whenComplete(() {
+      _initializing = null;
+    });
+  }
+
+  static Future<void> _initialize() async {
 
     try {
       await reloadPreferences();
@@ -308,12 +323,19 @@ class NotificationService {
           linux: linuxSettings,
         );
 
-        await _notificationsPlugin.initialize(
+        // Android puede recrear la actividad durante el primer dibujo.
+        if (Platform.isAndroid) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!_canInitialize) return;
+        }
+        final initialized = await _notificationsPlugin.initialize(
           initSettings,
           onDidReceiveNotificationResponse: (response) {
             debugPrint('Notificación presionada con payload: ${response.payload}');
           },
         );
+
+        if (initialized == false || !_canInitialize) return;
 
         // Solicitar permisos en Android 13+ (Notificaciones y Alarma Exacta)
         if (Platform.isAndroid) {
@@ -321,12 +343,20 @@ class NotificationService {
               .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
           if (androidPlatform != null) {
             await androidPlatform.requestNotificationsPermission();
-            await androidPlatform.requestExactAlarmsPermission();
+            if (_canInitialize) {
+              await androidPlatform.requestExactAlarmsPermission();
+            }
           }
         }
       }
 
       _isInitialized = true;
+      var usesWorkAttendance = _usesWorkAttendance;
+      StorageService.currentUserNotifier.addListener(() {
+        if (usesWorkAttendance == _usesWorkAttendance) return;
+        usesWorkAttendance = _usesWorkAttendance;
+        scheduleAllAttendanceReminders();
+      });
 
       // 4. Programar automáticamente las alarmas offline del día a día
       await scheduleAllAttendanceReminders();
@@ -581,6 +611,12 @@ class NotificationService {
     }
   }
 
+  static bool get _usesWorkAttendance {
+    final user = StorageService.currentUser;
+    return user != null && user.role != UserRole.GESTOR_EVENTO &&
+        user.role != UserRole.ADMIN_EVENTO;
+  }
+
   /// Programa las alertas de asistencia institucional de lunes a viernes.
   /// Si llegan múltiples cambios seguidos (p. ej. al probar tonos), colapsa las solicitudes
   /// intermedias y ejecuta una sola reprogramación con la configuración más reciente.
@@ -588,6 +624,7 @@ class NotificationService {
     Set<int> skipTodayIds = const <int>{},
   }) {
     _pendingSkipTodayIds.addAll(skipTodayIds);
+    if (!_isInitialized && !kIsWeb && Platform.isAndroid) return init();
     final targetGeneration = ++_attendanceScheduleGeneration;
     return _enqueueAttendanceReminderOperation(() async {
       if (targetGeneration != _attendanceScheduleGeneration) return;
@@ -619,10 +656,11 @@ class NotificationService {
         if (prefs.getBool('attendance_skip_reminder_${id}_$dateKey') == true) id,
     };
 
-    final morningEntryEnabled = prefs.getBool('notif_morning_entry') ?? true;
-    final morningExitEnabled = prefs.getBool('notif_morning_exit') ?? true;
-    final afternoonEntryEnabled = prefs.getBool('notif_afternoon_entry') ?? true;
-    final afternoonExitEnabled = prefs.getBool('notif_afternoon_exit') ?? true;
+    final workAttendance = _usesWorkAttendance;
+    final morningEntryEnabled = workAttendance && (prefs.getBool('notif_morning_entry') ?? true);
+    final morningExitEnabled = workAttendance && (prefs.getBool('notif_morning_exit') ?? true);
+    final afternoonEntryEnabled = workAttendance && (prefs.getBool('notif_afternoon_entry') ?? true);
+    final afternoonExitEnabled = workAttendance && (prefs.getBool('notif_afternoon_exit') ?? true);
 
     // Horarios predeterminados configurados oficialmente por el Inge:
     // Mañana: Alarma 07:45 AM (aviso oportuno antes del ingreso institucional)
@@ -662,13 +700,30 @@ class NotificationService {
     if (listEquals(_appliedAttendanceSettings, settings)) return;
 
     _appliedAttendanceSettings = null;
+    // En cuentas de eventos solo retirar alarmas laborales que sigan pendientes.
+    Set<int>? pendingIds;
+    if (!workAttendance && !kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      try {
+        final requests = await _notificationsPlugin.pendingNotificationRequests();
+        pendingIds = requests.map((request) => request.id).toSet();
+      } catch (error) {
+        debugPrint('No se pudieron consultar las alarmas pendientes: $error');
+      }
+    }
     final cancelledIds = <int>{};
     for (final id in reminderIds) {
       cancelledIds.add(id);
       for (var day = DateTime.monday; day <= DateTime.friday; day++) {
         cancelledIds.add(_weekdayNotificationId(id, day));
       }
-      await _cancelAttendanceAlarm(id, updateInbox: false);
+      if (pendingIds == null) {
+        await _cancelAttendanceAlarm(id, updateInbox: false);
+      }
+    }
+    if (pendingIds != null) {
+      for (final id in cancelledIds.intersection(pendingIds)) {
+        await cancel(id, updateInbox: false);
+      }
     }
     final pendingInboxEntries = <Map<String, dynamic>>[];
     var success = true;
@@ -1053,6 +1108,8 @@ class NotificationService {
   static Future<void> checkAndTriggerCheckoutReminder({
     List<AttendanceModel>? preloadedTodayRecords,
   }) async {
+    if (!_usesWorkAttendance) return;
+    final userId = StorageService.currentUser?.id;
     try {
       final now = DateTime.now();
       if (now.weekday == DateTime.saturday ||
@@ -1065,6 +1122,7 @@ class NotificationService {
 
       final records = preloadedTodayRecords ?? await AttendanceService.getTodayRecords();
 
+      if (!_usesWorkAttendance || StorageService.currentUser?.id != userId) return;
       final morningCheckIn = records.cast<AttendanceModel?>().firstWhere(
             (r) => r?.shift == AttendanceShift.MORNING && r?.type == AttendanceType.CHECK_IN,
             orElse: () => null,

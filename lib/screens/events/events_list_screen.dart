@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/event_model.dart';
@@ -36,6 +37,7 @@ class _EventsListScreenState extends State<EventsListScreen>
   late TabController _tabController;
   late List<int> _filterIndices;
   final TextEditingController _searchController = TextEditingController();
+  Timer? _clock;
   bool _isLoading = true;
   String _searchQuery = '';
   Set<String> _favoriteEventIds = {};
@@ -43,6 +45,9 @@ class _EventsListScreenState extends State<EventsListScreen>
   @override
   void initState() {
     super.initState();
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
     _configureFilters();
     StorageService.currentUserNotifier.addListener(_onUserChanged);
     _loadEvents();
@@ -53,14 +58,16 @@ class _EventsListScreenState extends State<EventsListScreen>
   void dispose() {
     StorageService.currentUserNotifier.removeListener(_onUserChanged);
     _tabController.dispose();
+    _clock?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   List<int> _availableFilters() => [
-    for (var index = 0; index < _filterLabels.length; index++)
-      if (index != 4 || StorageService.currentUser?.role == UserRole.USER) index,
-  ];
+        for (var index = 0; index < _filterLabels.length; index++)
+          if (index != 4 || StorageService.currentUser?.role == UserRole.USER)
+            index,
+      ];
 
   void _configureFilters() {
     _filterIndices = _availableFilters();
@@ -83,7 +90,7 @@ class _EventsListScreenState extends State<EventsListScreen>
   Future<void> _loadEvents() async {
     setState(() => _isLoading = true);
     try {
-      await EventService.getEvents();
+      await EventService.getEvents(forceRefresh: true);
     } catch (_) {}
     if (mounted) setState(() => _isLoading = false);
   }
@@ -159,77 +166,19 @@ class _EventsListScreenState extends State<EventsListScreen>
     return '$hour:$minute';
   }
 
-  /// Extrae el nombre real del creador del evento desde el modelo sin generar
-  /// errores de compilación sin importar qué campo opcional tenga definido.
-  String _extractCreatorName(EventModel event) {
-    final dyn = event as dynamic;
-    try {
-      final v = dyn.creatorName;
-      if (v is String && v.trim().isNotEmpty) return v.trim();
-    } catch (_) {}
-    try {
-      final v = dyn.createdByName;
-      if (v is String && v.trim().isNotEmpty) return v.trim();
-    } catch (_) {}
-    try {
-      final v = dyn.organizerName;
-      if (v is String && v.trim().isNotEmpty) return v.trim();
-    } catch (_) {}
-    try {
-      final v = dyn.organizer;
-      if (v is String && v.trim().isNotEmpty) return v.trim();
-    } catch (_) {}
-    try {
-      final v = dyn.creator?.fullName;
-      if (v is String && v.trim().isNotEmpty) return v.trim();
-    } catch (_) {}
-    try {
-      final v = dyn.createdBy?.fullName;
-      if (v is String && v.trim().isNotEmpty) return v.trim();
-    } catch (_) {}
-    try {
-      final v = dyn.user?.fullName;
-      if (v is String && v.trim().isNotEmpty) return v.trim();
-    } catch (_) {}
-    return '';
-  }
-
   String _getCreatorLabel(EventModel event) {
-    final creator = _extractCreatorName(event);
+    final creator = event.createdByName.trim();
     if (creator.isNotEmpty) return 'Creado por $creator';
     return 'Evento institucional';
   }
 
-  /// Detecta la modalidad del evento (Presencial, Virtual o Híbrido) a partir
-  /// de la ubicación o descripción del evento registrado.
-  String _detectModality(EventModel event) {
-    if (event.modality case final modality?) return modality.label;
-    final haystack =
-        '${event.location} ${event.description} ${event.title}'.toLowerCase();
-    final hasVirtual = haystack.contains('meet') ||
-        haystack.contains('zoom') ||
-        haystack.contains('teams') ||
-        haystack.contains('virtual') ||
-        haystack.contains('online') ||
-        haystack.contains('en línea') ||
-        haystack.contains('enlace');
-    final hasHybrid = haystack.contains('híbrido') ||
-        haystack.contains('hibrido') ||
-        haystack.contains('streaming') ||
-        (hasVirtual &&
-            (haystack.contains('auditorio') ||
-                haystack.contains('piso') ||
-                haystack.contains('sede') ||
-                haystack.contains('sala') ||
-                haystack.contains('hotel')));
-
-    if (hasHybrid) return 'Híbrido';
-    if (hasVirtual) return 'Virtual';
-    return 'Presencial';
-  }
+  String _detectModality(EventModel event) =>
+      event.modality?.label ?? 'Sin modalidad';
 
   IconData _modalityIcon(String modality) {
     switch (modality) {
+      case 'Sin modalidad':
+        return Icons.help_outline;
       case 'Virtual':
         return Icons.videocam_outlined;
       case 'Híbrido':
@@ -245,7 +194,13 @@ class _EventsListScreenState extends State<EventsListScreen>
     final now = DateTime.now();
 
     return allEvents.where((e) {
-      final creatorName = _extractCreatorName(e).toLowerCase();
+      if (e.id.isEmpty || e.id.startsWith('evt_seed_')) return false;
+      if (e.pendingCreation && e.createdById != currentUser?.id) return false;
+      if (currentUser?.role == UserRole.GESTOR_EVENTO &&
+          !e.canUserManageEvent(currentUser!.id, currentUser.role.name)) {
+        return false;
+      }
+      final creatorName = e.createdByName.trim().toLowerCase();
       final matchesQuery = query.isEmpty ||
           e.title.toLowerCase().contains(query) ||
           e.location.toLowerCase().contains(query) ||
@@ -271,7 +226,7 @@ class _EventsListScreenState extends State<EventsListScreen>
         case 5: // Mis asistencias
           return currentUser != null && e.isUserModelRegistered(currentUser);
         case 6: // Próximos
-          return !isFinished;
+          return !isFinished && e.startDate.isAfter(now);
         case 7: // Finalizados
           return isFinished;
         default: // Todos
@@ -285,9 +240,11 @@ class _EventsListScreenState extends State<EventsListScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     const darkSlate = Color(0xFF0F172A);
     final name = user?.fullName ?? 'Colaborador';
-    final position = user?.position?.isNotEmpty == true
-        ? user!.position!
-        : (user?.role.displayName ?? 'Colaborador');
+    final position = user?.role == UserRole.GESTOR_EVENTO
+        ? 'Gestor de Eventos'
+        : user?.position?.isNotEmpty == true
+            ? user!.position!
+            : (user?.role.displayName ?? 'Colaborador');
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -334,14 +291,14 @@ class _EventsListScreenState extends State<EventsListScreen>
               ],
             ),
           ),
-          ValueListenableBuilder<bool>(
-            valueListenable: ConnectivityService.isOnlineNotifier,
-            builder: (context, online, _) => Container(
+          Builder(builder: (context) {
+            final online = ConnectivityService.isOnline &&
+                EventService.eventsServerConfirmedNotifier.value == true;
+            return Container(
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
               decoration: BoxDecoration(
-                color: online
-                    ? const Color(0xFFD2F3E2)
-                    : const Color(0xFFFCE2E2),
+                color:
+                    online ? const Color(0xFFD2F3E2) : const Color(0xFFFCE2E2),
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
@@ -354,7 +311,13 @@ class _EventsListScreenState extends State<EventsListScreen>
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    online ? 'En línea' : 'Offline',
+                    online
+                        ? 'En línea'
+                        : !ConnectivityService.isOnline
+                            ? 'Sin conexión'
+                            : _isLoading
+                                ? 'Consultando'
+                                : 'Sin confirmar',
                     style: TextStyle(
                       color: online
                           ? const Color(0xFF155D42)
@@ -365,8 +328,8 @@ class _EventsListScreenState extends State<EventsListScreen>
                   ),
                 ],
               ),
-            ),
-          ),
+            );
+          }),
         ],
       ),
     );
@@ -376,6 +339,8 @@ class _EventsListScreenState extends State<EventsListScreen>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
+        EventService.eventsServerConfirmedNotifier,
+        ConnectivityService.isOnlineNotifier,
         ThemeService.themeModeNotifier,
         ThemeService.accentColorNotifier,
         WallpaperService.wallpaperNotifier,
@@ -424,14 +389,24 @@ class _EventsListScreenState extends State<EventsListScreen>
                 child: ValueListenableBuilder<List<EventModel>>(
                   valueListenable: EventService.eventsNotifier,
                   builder: (context, allEvents, _) {
-                    final currentEvents = _filterEvents(
-                        allEvents, _filterIndices[_tabController.index], currentUser);
+                    final confirmed =
+                        EventService.eventsServerConfirmedNotifier.value ==
+                            true;
+                    final manager = currentUser?.role == UserRole.GESTOR_EVENTO;
+                    final currentEvents = _filterEvents(allEvents,
+                        _filterIndices[_tabController.index], currentUser);
 
                     return Column(
                       children: [
                         // 1. HEADER SUPERIOR DE USUARIO (Igual que Perfil e Historial)
                         _buildTopUserHeader(context, currentUser, primaryColor),
 
+                        if ((!confirmed || !ConnectivityService.isOnline) &&
+                            allEvents.isNotEmpty)
+                          const Padding(
+                              padding: EdgeInsets.only(top: 8),
+                              child: Text('Mostrando datos guardados',
+                                  style: TextStyle(fontSize: 12))),
                         // Contador, buscador y filtros.
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
@@ -444,8 +419,17 @@ class _EventsListScreenState extends State<EventsListScreen>
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
+                                    if (manager)
+                                      const Expanded(
+                                          child: Text('Mis eventos',
+                                              style: TextStyle(
+                                                  fontSize: 18,
+                                                  fontWeight:
+                                                      FontWeight.bold))),
                                     Text(
-                                      '${currentEvents.length} ${currentEvents.length == 1 ? 'evento' : 'eventos'}',
+                                      !confirmed && currentEvents.isEmpty
+                                          ? '—'
+                                          : '${currentEvents.length} ${currentEvents.length == 1 ? 'evento' : 'eventos'}',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w500,
@@ -596,8 +580,8 @@ class _EventsListScreenState extends State<EventsListScreen>
                                     _filterIndices.length,
                                     (index) => _buildEventList(
                                       context,
-                                      _filterEvents(
-                                          allEvents, _filterIndices[index], currentUser),
+                                      _filterEvents(allEvents,
+                                          _filterIndices[index], currentUser),
                                       currentUser,
                                       _filterIndices[index],
                                     ),
@@ -621,6 +605,11 @@ class _EventsListScreenState extends State<EventsListScreen>
     final primaryColor = ThemeService.primaryColor(context);
 
     if (events.isEmpty) {
+      final unconfirmed =
+          EventService.eventsServerConfirmedNotifier.value != true;
+      final noAssignments = currentUser?.role == UserRole.GESTOR_EVENTO &&
+          tabIndex == 0 &&
+          _searchQuery.isEmpty;
       final isFavoritesTab = tabIndex == 4;
       final isMyAttendanceTab = tabIndex == 5;
 
@@ -653,29 +642,39 @@ class _EventsListScreenState extends State<EventsListScreen>
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    isFavoritesTab
-                        ? 'Aún no tienes eventos favoritos'
-                        : (isMyAttendanceTab
-                            ? 'Sin asistencias registradas'
-                            : 'No se encontraron eventos'),
+                    unconfirmed
+                        ? 'Agenda sin confirmar'
+                        : noAssignments
+                            ? 'Aún no tienes eventos asignados'
+                            : isFavoritesTab
+                                ? 'Aún no tienes eventos favoritos'
+                                : (isMyAttendanceTab
+                                    ? 'Sin asistencias registradas'
+                                    : 'No se encontraron eventos'),
                     style: const TextStyle(
                         fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    _searchQuery.isNotEmpty
-                        ? 'No hay eventos que coincidan con la búsqueda.'
-                        : (isFavoritesTab
-                            ? 'Toca el corazón en un evento para guardarlo aquí.'
-                            : (isMyAttendanceTab
-                                ? 'Aún no has registrado tu asistencia a ningún evento institucional. Cuando escanees el QR de un evento o seas acreditado, tu constancia aparecerá aquí.'
-                                : 'No hay eventos disponibles en esta categoría.')),
+                    unconfirmed
+                        ? 'No se pudo consultar la agenda. Desliza para reintentar.'
+                        : noAssignments
+                            ? 'Aquí aparecerán los eventos que te asigne el administrador y los que crees.'
+                            : _searchQuery.isNotEmpty
+                                ? 'No hay eventos que coincidan con la búsqueda.'
+                                : (isFavoritesTab
+                                    ? 'Toca el corazón en un evento para guardarlo aquí.'
+                                    : (isMyAttendanceTab
+                                        ? 'Aún no has registrado tu asistencia a ningún evento institucional. Cuando escanees el QR de un evento o seas acreditado, tu constancia aparecerá aquí.'
+                                        : 'No hay eventos disponibles en esta categoría.')),
                     style: TextStyle(
                         color: ThemeService.subtextColor(context),
                         fontSize: 13),
                     textAlign: TextAlign.center,
                   ),
-                  if (isMyAttendanceTab && _searchQuery.isEmpty) ...[
+                  if (!unconfirmed &&
+                      isMyAttendanceTab &&
+                      _searchQuery.isEmpty) ...[
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
@@ -685,7 +684,8 @@ class _EventsListScreenState extends State<EventsListScreen>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 18, vertical: 10),
                       ),
-                      onPressed: () => _tabController.animateTo(6),
+                      onPressed: () =>
+                          _tabController.animateTo(_filterIndices.indexOf(6)),
                       icon: const Icon(Icons.explore_outlined, size: 18),
                       label: const Text('Explorar Próximos Eventos',
                           style: TextStyle(
@@ -732,9 +732,13 @@ class _EventsListScreenState extends State<EventsListScreen>
         !event.endDate.isAfter(now);
     final isCurrentlyActive = !isFinished && !now.isBefore(event.startDate);
 
-    final statusLabel = isCurrentlyActive
-        ? 'En curso'
-        : (isFinished ? 'Finalizado' : 'Próximo');
+    final statusLabel = event.pendingCreation
+        ? 'Pendiente'
+        : event.status == EventStatus.CANCELLED
+            ? 'Cancelado'
+            : isCurrentlyActive
+                ? 'En curso'
+                : (isFinished ? 'Finalizado' : 'Próximo');
 
     final modality = _detectModality(event);
     final isFavorite = _favoriteEventIds.contains(event.id);
@@ -743,8 +747,7 @@ class _EventsListScreenState extends State<EventsListScreen>
 
     final mutedText =
         isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final bodyText =
-        isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155);
+    final bodyText = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155);
 
     final Color statusBadgeBg = isCurrentlyActive
         ? primaryColor
@@ -809,8 +812,10 @@ class _EventsListScreenState extends State<EventsListScreen>
                     Positioned(
                       left: 12,
                       top: 12,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      right: currentUser?.role == UserRole.USER ? 52 : 12,
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -838,7 +843,6 @@ class _EventsListScreenState extends State<EventsListScreen>
                               ],
                             ),
                           ),
-                          const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 5),
@@ -862,42 +866,45 @@ class _EventsListScreenState extends State<EventsListScreen>
                       ),
                     ),
                     if (currentUser?.role == UserRole.USER)
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: Material(
-                        color: isDark
-                            ? const Color(0xFF172127).withValues(alpha: 0.9)
-                            : Colors.white.withValues(alpha: 0.95),
-                        shape: const CircleBorder(),
-                        elevation: 1,
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => _toggleFavorite(event),
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Icon(
-                              isFavorite
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              color: isFavorite
-                                  ? const Color(0xFFEF4444)
-                                  : (isDark
-                                      ? const Color(0xFFCBD5E1)
-                                      : const Color(0xFF334155)),
-                              size: 18,
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: Material(
+                          color: isDark
+                              ? const Color(0xFF172127).withValues(alpha: 0.9)
+                              : Colors.white.withValues(alpha: 0.95),
+                          shape: const CircleBorder(),
+                          elevation: 1,
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => _toggleFavorite(event),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Icon(
+                                isFavorite
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                color: isFavorite
+                                    ? const Color(0xFFEF4444)
+                                    : (isDark
+                                        ? const Color(0xFFCBD5E1)
+                                        : const Color(0xFF334155)),
+                                size: 18,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               )
             else
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 14, 0),
-                child: Row(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -925,7 +932,6 @@ class _EventsListScreenState extends State<EventsListScreen>
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
@@ -944,24 +950,23 @@ class _EventsListScreenState extends State<EventsListScreen>
                         ),
                       ),
                     ),
-                    const Spacer(),
                     if (currentUser?.role == UserRole.USER)
-                    InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => _toggleFavorite(event),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Icon(
-                          isFavorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: isFavorite
-                              ? const Color(0xFFEF4444)
-                              : mutedText,
-                          size: 19,
+                      InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _toggleFavorite(event),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            isFavorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            color: isFavorite
+                                ? const Color(0xFFEF4444)
+                                : mutedText,
+                            size: 19,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1028,8 +1033,10 @@ class _EventsListScreenState extends State<EventsListScreen>
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          '${_formatTime(event.startDate)} - ${_formatTime(event.endDate)}',
-                          maxLines: 1,
+                          DateUtils.isSameDay(event.startDate, event.endDate)
+                              ? '${_formatTime(event.startDate)} - ${_formatTime(event.endDate)}'
+                              : '${_formatTime(event.startDate)} – ${_formatDate(event.endDate)}, ${_formatTime(event.endDate)}',
+                          maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
@@ -1051,7 +1058,9 @@ class _EventsListScreenState extends State<EventsListScreen>
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          event.location,
+                          event.location.trim().isEmpty
+                              ? 'Ubicación no informada'
+                              : event.location,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1065,6 +1074,23 @@ class _EventsListScreenState extends State<EventsListScreen>
                   ),
                   const SizedBox(height: 14),
 
+                  if (currentUser?.role == UserRole.GESTOR_EVENTO) ...[
+                    Wrap(spacing: 10, runSpacing: 4, children: [
+                      Text(
+                          event.assignedTo(currentUser!.id)
+                              ? 'Asignado'
+                              : 'Creado por ti',
+                          style: TextStyle(fontSize: 12, color: mutedText)),
+                      if (event.requiresAttendance)
+                        Text(
+                            '${event.confirmedAttendeesCount} ${event.confirmedAttendeesCount == 1 ? 'asistente' : 'asistentes'}',
+                            style: TextStyle(fontSize: 12, color: bodyText)),
+                      if (event.attendees.any((a) => a.pendingSync))
+                        const Text('Registros por sincronizar',
+                            style: TextStyle(fontSize: 12)),
+                    ]),
+                    const SizedBox(height: 12),
+                  ],
                   // Botón ancho completo tipo Stadium ("Ver detalles ->")
                   SizedBox(
                     width: double.infinity,

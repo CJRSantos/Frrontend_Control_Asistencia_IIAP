@@ -8,14 +8,16 @@ import '../../services/theme_service.dart';
 class ManualAttendeeModal extends StatefulWidget {
   final EventModel event;
   final bool isDialog;
+  final String? initialDni;
 
   const ManualAttendeeModal({
     super.key,
     required this.event,
     this.isDialog = false,
+    this.initialDni,
   });
 
-  static Future<EventModel?> show(BuildContext context, {required EventModel event}) {
+  static Future<EventModel?> show(BuildContext context, {required EventModel event, String? initialDni}) {
     final width = MediaQuery.sizeOf(context).width;
     final isTabletOrDesktop = width >= 640;
 
@@ -33,7 +35,7 @@ class ManualAttendeeModal extends StatefulWidget {
               borderRadius: BorderRadius.circular(24),
               child: Material(
                 color: ThemeService.cardBg(context),
-                child: ManualAttendeeModal(event: event, isDialog: true),
+                child: ManualAttendeeModal(event: event, initialDni: initialDni, isDialog: true),
               ),
             ),
           ),
@@ -45,7 +47,7 @@ class ManualAttendeeModal extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => ManualAttendeeModal(event: event, isDialog: false),
+      builder: (_) => ManualAttendeeModal(event: event, initialDni: initialDni, isDialog: false),
     );
   }
 
@@ -80,6 +82,7 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
   @override
   void initState() {
     super.initState();
+    _dniController.text = widget.initialDni ?? '';
     _lastUpdatedEvent = widget.event;
     final shifts = widget.event.shifts.where((s) => s.enabled).toList();
     if (shifts.isNotEmpty) {
@@ -153,6 +156,8 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
 
       if (!mounted) return;
 
+      final pending = updatedEvent.attendees.any((a) =>
+          a.pendingSync && a.documentNumber == _dniController.text.trim());
       // Diálogo de confirmación para registrar a otro participante (100% responsivo sin desbordamientos)
       final registerAnother = await showDialog<bool>(
         context: context,
@@ -163,13 +168,13 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           actionsOverflowButtonSpacing: 8,
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 24),
+              const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 24),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '¡Registro Exitoso!',
+                  pending ? 'Registro pendiente' : '¡Registro Exitoso!',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -177,7 +182,7 @@ class _ManualAttendeeModalState extends State<ManualAttendeeModal> {
             ],
           ),
           content: Text(
-            'Se registró correctamente a "${_nameController.text.trim()}".\n\n¿Deseas registrar a otra persona para este evento?',
+            pending ? 'Guardado en el dispositivo. Se enviará al servidor cuando vuelva la conexión. ¿Deseas registrar a otra persona?' : 'Se registró correctamente a "${_nameController.text.trim()}".\n\n¿Deseas registrar a otra persona para este evento?',
             style: const TextStyle(fontSize: 13.5, height: 1.4),
           ),
           actions: [

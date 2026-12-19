@@ -250,7 +250,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         dot: const Color(0xFFCBD5E1),
       );
     }
-    if (_currentEvent.isActiveNow) {
+    if (!DateTime.now().isBefore(_currentEvent.startDate)) {
       return (
         label: 'En curso',
         bg: const Color(0xFF14533C),
@@ -448,17 +448,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 a.userEmail.trim().toLowerCase() == cEmail),
       );
     } catch (_) {
-      myAttendee = EventAttendeeModel(
-        id: '',
-        userId: currentUser.id,
-        userName: currentUser.fullName,
-        userEmail: currentUser.email,
-        userDepartment: null,
-        userPosition: currentUser.position,
-        documentNumber: currentUser.documentNumber,
-        registeredAt: DateTime.now(),
-        isExternal: false,
-      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se encontró tu registro de asistencia.')));
+      return;
     }
 
     EventCertificateModal.show(context,
@@ -720,7 +712,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                   attendee.institution!.isNotEmpty)
                                 attendee.institution!,
                             ].join(' • ')
-                          : '${attendee.userDepartment ?? attendee.userPosition ?? attendee.userEmail} • ${_formatAttendeeTime(attendee.registeredAt)}',
+                          : '${attendee.userDepartment ?? attendee.userPosition ?? attendee.userEmail} • ${attendee.pendingSync ? 'Pendiente de sincronizar' : attendee.hasRegistrationTime ? _formatAttendeeTime(attendee.registeredAt) : 'Sin hora registrada'}',
                       style: TextStyle(
                         fontSize: 11.5,
                         color: ThemeService.subtextColor(context),
@@ -781,16 +773,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         final theme = Theme.of(context);
         final isDark = theme.brightness == Brightness.dark;
         final currentUser = StorageService.currentUser;
-        final isSuperAdmin = currentUser?.isSuperAdmin == true;
-        final isAdmin = currentUser?.isAdmin == true || isSuperAdmin;
-        final isAssignedManager = currentUser != null &&
-            _currentEvent.managerIds.contains(currentUser.id);
         final canManage = currentUser != null &&
             !currentUser.isSupervisor &&
-            (currentUser.canManageEvents ||
-                isSuperAdmin ||
-                isAdmin ||
-                isAssignedManager);
+            _currentEvent.canUserManageEvent(currentUser.id, currentUser.role.name);
         final isAlreadyRegistered = currentUser != null &&
             _currentEvent.isUserModelRegistered(currentUser);
         final canConfirmAttendance =
@@ -816,7 +801,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
         final organizerName = _currentEvent.createdByName.isNotEmpty
             ? _currentEvent.createdByName
-            : 'Organización IIAP';
+            : 'Organizador no informado';
         final organizerSubtitle = [
           _formatOrganizerRole(_currentEvent.createdByRole),
           if (_currentEvent.organizationalUnit != null &&
@@ -826,9 +811,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             _currentEvent.displayTypeName,
         ].join(' · ');
 
-        final confirmedCount = _currentEvent.attendees.isNotEmpty
-            ? _currentEvent.attendees.length
-            : _currentEvent.attendeesCount;
+        final confirmedCount = _currentEvent.confirmedAttendeesCount;
 
         return Scaffold(
           backgroundColor: bgColor,
@@ -1143,7 +1126,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                   _buildDetailRow(
                                     icon: Icons.location_on_outlined,
                                     label: 'Ubicación',
-                                    value: _currentEvent.location,
+                                    value: _currentEvent.location.trim().isEmpty
+                                        ? 'Ubicación no informada' : _currentEvent.location,
                                     isDark: isDark,
                                     primaryColor: primaryColor,
                                   ),

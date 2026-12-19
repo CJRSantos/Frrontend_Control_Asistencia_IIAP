@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -57,7 +57,11 @@ void main() async {
       ]);
       ConnectivityService.init();
       ScheduleService.init();
-      NotificationService.init();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        // Reintentar al volver al primer plano si se interrumpió el arranque.
+        AppLifecycleListener(onResume: () => unawaited(NotificationService.init()));
+      }
+      unawaited(NotificationService.init());
       QuickActionsService.init();
     }());
   });

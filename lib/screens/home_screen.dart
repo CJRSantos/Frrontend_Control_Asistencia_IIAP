@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../services/storage_service.dart';
 import '../services/auth_service.dart';
 import 'tabs/dashboard_tab.dart';
+import 'tabs/event_manager_home.dart';
 import 'tabs/attendance_tab.dart';
 import 'tabs/admin_attendance_tab.dart';
 import 'tabs/users_tab.dart';
@@ -233,6 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (context, user, _) {
         final currentUser = user ?? StorageService.currentUser;
         final isAdmin = currentUser?.isAdmin == true;
+        final manager = currentUser?.role == UserRole.GESTOR_EVENTO;
         final isEventAdmin = currentUser?.role == UserRole.ADMIN_EVENTO;
 
         final List<Widget> pages;
@@ -337,36 +339,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           pages = [
             DashboardTab(
               key: const ValueKey('tab_dashboard'),
+              onTab: _selectTab,
               onNavigateToProfile: () => _selectTab(3),
             ),
             _activatedTabs.contains(1)
                 ? const EventsListScreen(key: ValueKey('tab_events'))
                 : const SizedBox.shrink(key: ValueKey('tab_events_placeholder')),
             _activatedTabs.contains(2)
-                ? const AttendanceTab(key: ValueKey('tab_attendance'))
+                ? manager
+                    ? ManagerAttendeesTab(user: currentUser!)
+                    : const AttendanceTab(key: ValueKey('tab_attendance'))
                 : const SizedBox.shrink(key: ValueKey('tab_attendance_placeholder')),
             _activatedTabs.contains(3)
                 ? const ProfileTab(key: ValueKey('tab_profile'))
                 : const SizedBox.shrink(key: ValueKey('tab_profile_placeholder')),
           ];
 
-          destinations = const [
-            NavigationDestination(
+          destinations = [
+            const NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home_rounded),
               label: 'Inicio',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.event_outlined),
               selectedIcon: Icon(Icons.event_rounded),
               label: 'Eventos',
             ),
-            NavigationDestination(
+            if (manager)
+              const NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Asistentes')
+            else const NavigationDestination(
               icon: Icon(Icons.access_time_rounded),
               selectedIcon: Icon(Icons.access_time_filled_rounded),
               label: 'Asistencia',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded),
               label: 'Perfil',
@@ -526,10 +533,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 )
               : NavigationBar(
+                  height: manager ? 64 : null,
                   selectedIndex: safeIndex,
                   onDestinationSelected: _selectTab,
                   backgroundColor: ThemeService.cardBg(context),
-                  indicatorColor: ThemeService.containerColor(context),
+                  indicatorColor: manager ? Colors.transparent : ThemeService.containerColor(context),
                   elevation: 2,
                   destinations: destinations,
                 ),

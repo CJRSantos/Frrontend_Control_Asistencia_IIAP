@@ -176,6 +176,9 @@ class EventAttendeeModel {
   final String? institution;
   final bool isExternal;
   final DateTime registeredAt;
+  final bool hasRegistrationTime;
+  bool get pendingSync =>
+      id.startsWith('att_') && RegExp(r'^att_.+_[0-9]{13}$').hasMatch(id);
   final String? notes;
   final String? shift;
   final String? photoUrl;
@@ -197,6 +200,7 @@ class EventAttendeeModel {
     this.institution,
     this.isExternal = false,
     required this.registeredAt,
+    this.hasRegistrationTime = true,
     this.notes,
     this.shift,
     this.photoUrl,
@@ -205,6 +209,8 @@ class EventAttendeeModel {
   });
 
   factory EventAttendeeModel.fromJson(Map<String, dynamic> json) {
+    final timestamp = DateTime.tryParse(
+        (json['registered_at'] ?? json['registeredAt'] ?? '').toString());
     return EventAttendeeModel(
       id: json['id']?.toString() ?? '',
       userId: json['user_id']?.toString() ?? json['userId']?.toString() ?? '',
@@ -231,14 +237,8 @@ class EventAttendeeModel {
           json['user_department']?.toString(),
       isExternal:
           _parseBool(json['is_external']) || _parseBool(json['isExternal']),
-      registeredAt: json['registered_at'] != null
-          ? (DateTime.tryParse(json['registered_at'].toString())?.toLocal() ??
-              DateTime.now())
-          : (json['registeredAt'] != null
-              ? (DateTime.tryParse(json['registeredAt'].toString())
-                      ?.toLocal() ??
-                  DateTime.now())
-              : DateTime.now()),
+      hasRegistrationTime: timestamp != null,
+      registeredAt: timestamp?.toLocal() ?? DateTime.now(),
       notes: json['notes']?.toString(),
       shift: json['shift']?.toString(),
       photoUrl: json['photo_url']?.toString() ??
@@ -267,7 +267,8 @@ class EventAttendeeModel {
       'career': career,
       'institution': institution,
       'is_external': isExternal,
-      'registered_at': registeredAt.toIso8601String(),
+      'registered_at':
+          hasRegistrationTime ? registeredAt.toIso8601String() : null,
       'notes': notes,
       'shift': shift,
       'photo_url': photoUrl,
@@ -295,6 +296,7 @@ class EventAttendeeModel {
           other.institution == institution &&
           other.isExternal == isExternal &&
           other.registeredAt == registeredAt &&
+          other.hasRegistrationTime == hasRegistrationTime &&
           other.notes == notes &&
           other.shift == shift &&
           other.photoUrl == photoUrl &&
@@ -342,6 +344,7 @@ class EventModel {
   final DateTime createdAt;
   final EventStatus status;
   final int attendeesCount;
+  final bool pendingCreation;
   final List<EventAttendeeModel> attendees;
   final List<String> managerIds;
   final String? organizationalUnit;
@@ -368,6 +371,7 @@ class EventModel {
     required this.createdAt,
     this.status = EventStatus.UPCOMING,
     this.attendeesCount = 0,
+    this.pendingCreation = false,
     this.attendees = const [],
     this.managerIds = const [],
     this.organizationalUnit,
@@ -378,32 +382,26 @@ class EventModel {
     this.externalId,
   });
 
-  /// Identifica si el evento fue creado por el Sistema de Eventos (espejo)
+  bool assignedTo(String userId) =>
+      !pendingCreation &&
+      userId.isNotEmpty &&
+      id.isNotEmpty &&
+      !id.startsWith('evt_seed_') &&
+      managerIds.contains(userId);
+
+  int get confirmedAttendeesCount {
+    final pending = attendees.where((a) => a.pendingSync).length;
+    return (attendeesCount > attendees.length
+            ? attendeesCount
+            : attendees.length) -
+        pending;
+  }
+
   bool get isEventosMirror =>
       externalSource == 'EVENTOS' ||
       (qrCode != null && qrCode!.startsWith('EVENTOS-'));
 
-  EventModality? get displayModality {
-    if (modality != null) return modality;
-    final venue = location.toLowerCase();
-    final details = '$title $description $venue'.toLowerCase();
-    if (RegExp(r'\bh[ií]brid[oa]\b').hasMatch(details)) {
-      return EventModality.hibrido;
-    }
-    final remote = RegExp(
-      r'\b(virtual|online|zoom|streaming|google meet|microsoft teams|en l[ií]nea)\b|meet\.google\.com|teams\.microsoft\.com',
-    );
-    final physical = RegExp(r'\b(presencial|auditorio|sede|hotel|campus)\b');
-    final hasRemote = remote.hasMatch(details);
-    final hasPhysical = RegExp(r'\bpresencial\b').hasMatch(details) ||
-        (venue != 'iiap - sede central' && physical.hasMatch(venue));
-    if (hasRemote && hasPhysical) return EventModality.hibrido;
-    if (hasRemote) return EventModality.virtual;
-    if (hasPhysical || (venue.isNotEmpty && venue != 'iiap - sede central')) {
-      return EventModality.presencial;
-    }
-    return null;
-  }
+  EventModality? get displayModality => modality;
 
   /// Nombre legible del tipo de evento (prioriza tipo personalizado si existe)
   String get displayTypeName {
@@ -414,7 +412,7 @@ class EventModel {
   }
 
   bool canUserManageEvent(String? userId, String? userRole) {
-    if (userId == null) return false;
+    if (userId == null || userId.isEmpty) return false;
     final r = (userRole ?? '').toUpperCase();
     if (r == 'SUPERADMIN' ||
         r == 'ADMIN' ||
@@ -487,21 +485,15 @@ class EventModel {
       attendeesList.sort((a, b) => a.registeredAt.compareTo(b.registeredAt));
     }
 
-    var start = json['start_date'] != null
-        ? (DateTime.tryParse(json['start_date'].toString())?.toLocal() ??
-            DateTime.now())
-        : (json['startDate'] != null
-            ? (DateTime.tryParse(json['startDate'].toString())?.toLocal() ??
-                DateTime.now())
-            : DateTime.now());
-
-    var end = json['end_date'] != null
-        ? (DateTime.tryParse(json['end_date'].toString())?.toLocal() ??
-            start.add(const Duration(hours: 1)))
-        : (json['endDate'] != null
-            ? (DateTime.tryParse(json['endDate'].toString())?.toLocal() ??
-                start.add(const Duration(hours: 1)))
-            : start.add(const Duration(hours: 1)));
+    var start = DateTime.tryParse(
+            (json['start_date'] ?? json['startDate'] ?? '').toString())
+        ?.toLocal();
+    var end = DateTime.tryParse(
+            (json['end_date'] ?? json['endDate'] ?? '').toString())
+        ?.toLocal();
+    if (start == null || end == null) {
+      throw const FormatException('El evento no tiene fechas válidas.');
+    }
 
     // Parse manager_ids (simple-array or list)
     List<String> parsedManagerIds = [];
@@ -516,12 +508,12 @@ class EventModel {
 
     final hasExplicitRange =
         (json['start_date'] ?? json['startDate']) != null &&
-        (json['end_date'] ?? json['endDate']) != null &&
-        end.isAfter(start) &&
-        !(start.hour == 0 &&
-            start.minute == 0 &&
-            end.hour == 0 &&
-            end.minute == 0);
+            (json['end_date'] ?? json['endDate']) != null &&
+            end.isAfter(start) &&
+            !(start.hour == 0 &&
+                start.minute == 0 &&
+                end.hour == 0 &&
+                end.minute == 0);
 
     // Solo inferir rango desde shifts si no vino un rango horario explícito válido.
     if (!hasExplicitRange && parsedShifts.isNotEmpty) {
@@ -569,7 +561,7 @@ class EventModel {
       id: json['id']?.toString() ?? '',
       title: json['title']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
-      location: json['location']?.toString() ?? 'IIAP - Sede Central',
+      location: json['location']?.toString() ?? '',
       startDate: start,
       endDate: end,
       type: EventType.fromString(json['type']?.toString()),
@@ -584,10 +576,10 @@ class EventModel {
           '',
       createdByName: json['created_by_name']?.toString() ??
           json['createdByName']?.toString() ??
-          'Administrador',
+          '',
       createdByRole: json['created_by_role']?.toString() ??
           json['createdByRole']?.toString() ??
-          'ADMIN',
+          '',
       createdAt: json['created_at'] != null
           ? (DateTime.tryParse(json['created_at'].toString())?.toLocal() ??
               DateTime.now())
@@ -596,6 +588,7 @@ class EventModel {
                   DateTime.now())
               : DateTime.now()),
       status: EventStatus.fromString(json['status']?.toString()),
+      pendingCreation: json['pending_creation'] == true,
       attendeesCount: _parseInt(json['attendees_count']) ??
           _parseInt(json['attendeesCount']) ??
           attendeesList.length,
@@ -638,6 +631,7 @@ class EventModel {
       'created_by_role': createdByRole,
       'created_at': createdAt.toIso8601String(),
       'status': status.name,
+      if (pendingCreation) 'pending_creation': true,
       'attendees_count': attendeesCount,
       'attendees': attendees.map((a) => a.toJson()).toList(),
       'manager_ids': managerIds,
@@ -695,6 +689,7 @@ class EventModel {
       createdByRole: createdByRole ?? this.createdByRole,
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
+      pendingCreation: pendingCreation,
       attendeesCount: attendeesCount ?? this.attendeesCount,
       attendees: attendees ?? this.attendees,
       managerIds: managerIds ?? this.managerIds,
@@ -731,6 +726,7 @@ class EventModel {
         other.organizationalUnit == organizationalUnit &&
         other.externalSource == externalSource &&
         other.externalId == externalId &&
+        other.pendingCreation == pendingCreation &&
         other.attendeesCount == attendeesCount &&
         listEquals(other.attendees, attendees) &&
         listEquals(other.managerIds, managerIds) &&
@@ -760,6 +756,7 @@ class EventModel {
         externalSource,
         externalId,
         attendeesCount,
+        pendingCreation,
         Object.hashAll(attendees),
         Object.hashAll(managerIds),
         Object.hashAll(shifts),
