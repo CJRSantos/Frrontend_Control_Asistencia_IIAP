@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Translucent outer rounded frame -->
+    <path
+        android:fillColor="#1FFFFFFF"
+        android:strokeColor="#2EFFFFFF"
+        android:strokeWidth="1"
+        android:pathData="M40,28 L68,28 A12,12 0 0,1 80,40 L80,68 A12,12 0 0,1 68,80 L40,80 A12,12 0 0,1 28,68 L28,40 A12,12 0 0,1 40,28 Z" />
+
+    <!-- White inner rounded square -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,36 L63,36 A9,9 0 0,1 72,45 L72,63 A9,9 0 0,1 63,72 L45,72 A9,9 0 0,1 36,63 L36,45 A9,9 0 0,1 45,36 Z" />
+
+    <!-- QR finder top-left -->
+    <path
+        android:fillColor="#024546"
+        android:pathData="M44,44 h8 v8 h-8 z M46,46 v4 h4 v-4 z M47,47 h2 v2 h-2 z" />
+
+    <!-- QR finder top-right -->
+    <path
+        android:fillColor="#024546"
+        android:pathData="M56,44 h8 v8 h-8 z M58,46 v4 h4 v-4 z M59,47 h2 v2 h-2 z" />
+
+    <!-- QR finder bottom-left -->
+    <path
+        android:fillColor="#024546"
+        android:pathData="M44,56 h8 v8 h-8 z M46,58 v4 h4 v-4 z M47,59 h2 v2 h-2 z" />
+
+    <!-- QR data modules -->
+    <path
+        android:fillColor="#024546"
+        android:pathData="M53,45 h2 v2 h-2 z M53,49 h2 v2 h-2 z M45,53 h2 v2 h-2 z M49,53 h4 v2 h-4 z M55,53 h3 v2 h-3 z M60,53 h4 v2 h-4 z M54,56 h2 v3 h-2 z M58,56 h3 v2 h-3 z M62,57 h2 v3 h-2 z M55,61 h3 v3 h-3 z M60,61 h4 v3 h-4 z" />
+</vector>

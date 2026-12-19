@@ -108,7 +108,7 @@ class EventAdminHome extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  DashboardGreeting(role: 'Admin de Eventos', now: now),
+                  DashboardGreeting(name: user.firstName, now: now),
                   const SizedBox(height: 12),
                   Text(weeklyMessage,
                       style:

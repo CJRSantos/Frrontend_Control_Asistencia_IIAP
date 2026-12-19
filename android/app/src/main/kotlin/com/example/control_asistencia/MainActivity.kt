@@ -2,7 +2,9 @@ package com.example.control_asistencia
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ShortcutManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -25,6 +27,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+            getSystemService(ShortcutManager::class.java)?.removeAllDynamicShortcuts()
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PDF_EXPORT_CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method != "savePdf") {

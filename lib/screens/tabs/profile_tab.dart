@@ -52,7 +52,41 @@ const _officeRoleGroups = <String, List<String>>{
     'Desarrollo + Arte 3D / XR',
     'Perfil Integral (Desarrollo + Diseño)',
   ],
+  'Gestión y Administración': [
+    'Administrador General',
+    'Jefe de Área',
+    'Coordinador',
+    'Asistente Administrativo',
+    'Soporte TI',
+  ],
 };
+
+String _normalizeOfficeRole(String? rawPosition, {UserModel? user}) {
+  final raw = rawPosition?.trim() ?? '';
+  if (raw.isEmpty ||
+      raw == 'Personal de la Institución' ||
+      raw == 'Sin cargo asignado') {
+    return user?.isAdmin == true ? 'Administrador General' : '';
+  }
+
+  final lower = raw.toLowerCase();
+  for (final options in _officeRoleGroups.values) {
+    for (final option in options) {
+      if (option.toLowerCase() == lower) {
+        return option;
+      }
+    }
+  }
+
+  if (lower.contains('administrador')) return 'Administrador General';
+  if (lower.contains('jefe')) return 'Jefe de Área';
+  if (lower.contains('coordinador')) return 'Coordinador';
+  if (lower.contains('asistente')) return 'Asistente Administrativo';
+  if (lower.contains('soporte') || lower.contains('sistemas')) {
+    return 'Soporte TI';
+  }
+  return user?.isAdmin == true ? 'Administrador General' : raw;
+}
 
 const _phoneCountries = <({String name, String dialCode, int nationalDigits})>[
   (name: 'Colombia', dialCode: '+57', nationalDigits: 10),
@@ -267,7 +301,7 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _showEditOfficeDialog(UserModel user) async {
-    var selectedRole = user.position?.trim() ?? '';
+    var selectedRole = _normalizeOfficeRole(user.position, user: user);
     var isSaving = false;
     final primary = ThemeService.primaryColor(context);
 
@@ -3280,7 +3314,10 @@ class _ProfileTabState extends State<ProfileTab> {
           context,
           Icons.work_outline_rounded,
           'Rol en la oficina',
-          user.office.isNotEmpty ? user.office : 'Sin asignar',
+          () {
+            final normalized = _normalizeOfficeRole(user.position, user: user);
+            return normalized.isNotEmpty ? normalized : 'Sin asignar';
+          }(),
           () => _showEditOfficeDialog(user),
           primary,
           muted),

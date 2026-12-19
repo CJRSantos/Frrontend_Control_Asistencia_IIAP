@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import '../services/theme_service.dart';
 
 class DashboardGreeting extends StatelessWidget {
-  const DashboardGreeting({super.key, required this.role, required this.now});
-  final String role;
+  const DashboardGreeting({super.key, required this.name, required this.now});
+
+  final String name;
   final DateTime now;
 
   @override
@@ -21,13 +22,21 @@ class DashboardGreeting extends StatelessWidget {
             children: [
               Text(dateLabel, style: TextStyle(color: accent, fontSize: 12)),
               const SizedBox(height: 6),
-              Text(
-                '¡Hola, $role!',
-                style: TextStyle(
-                  color: ink,
-                  fontSize: 24,
-                  height: 1.12,
-                  fontWeight: FontWeight.w800,
+              SizedBox(
+                height: 30,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '¡Hola, $name!',
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 25,
+                      height: 1.12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ),
             ],

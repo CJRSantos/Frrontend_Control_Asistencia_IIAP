@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../services/theme_service.dart';
 import '../services/auth_service.dart';
 import '../services/api_client.dart';
-import '../widgets/leaf_logo.dart';
+import '../widgets/app_qr_logo.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_text_field.dart';
 import 'home_screen.dart';
@@ -274,10 +274,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         titleSpacing: 16,
         title: Row(
           children: [
-            LeafLogo(size: 26, color: ThemeService.primaryColor(context)),
+            const AppQrLogo(size: 30),
             const SizedBox(width: 10),
             Text(
-              'IIAP Asistencia',
+              'Control Asistencia',
               style: TextStyle(
                 color: ThemeService.primaryColor(context),
                 fontWeight: FontWeight.bold,

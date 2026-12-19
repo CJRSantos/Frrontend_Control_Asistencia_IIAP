@@ -15,7 +15,6 @@ import 'tabs/profile_tab.dart';
 import 'events/events_list_screen.dart';
 import '../services/theme_service.dart';
 import '../services/notification_service.dart';
-import '../services/quick_actions_service.dart';
 import '../services/event_service.dart';
 import '../utils/responsive.dart';
 import '../widgets/app_cached_avatar.dart';
@@ -117,7 +116,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // En segundo plano verificamos y refrescamos el token con el backend.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _validateSessionInBackground();
-      QuickActionsService.checkAndConsumePendingAction();
     });
   }
 

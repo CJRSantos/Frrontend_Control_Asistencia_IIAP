@@ -31,7 +31,6 @@ dependencies:
   cached_network_image: ^3.4.1
   flutter_cache_manager: ^3.4.1
   path_provider: ^2.1.5
-  quick_actions: ^1.1.1
   audioplayers: ^6.7.1
 
 dev_dependencies:
@@ -44,12 +43,14 @@ flutter_launcher_icons:
   android: true
   ios: true
   windows: true
-  image_path: "assets/app_icon.jpg"
+  image_path: "assets/app_icon.png"
+  adaptive_icon_background: "#024546"
+  adaptive_icon_foreground: "assets/app_icon_foreground.png"
 
 flutter:
   uses-material-design: true
   assets:
-    - assets/app_icon.jpg
+    - assets/app_icon.png
     - assets/images/
     - assets/sounds/
     - assets/fonts/

@@ -13,7 +13,6 @@ import 'services/attendance_service.dart';
 import 'services/schedule_service.dart';
 import 'services/connectivity_service.dart';
 import 'services/notification_service.dart';
-import 'services/quick_actions_service.dart';
 import 'services/offline_sync_service.dart';
 import 'screens/splash_gate_screen.dart';
 
@@ -62,7 +61,6 @@ void main() async {
         AppLifecycleListener(onResume: () => unawaited(NotificationService.init()));
       }
       unawaited(NotificationService.init());
-      QuickActionsService.init();
     }());
   });
 }

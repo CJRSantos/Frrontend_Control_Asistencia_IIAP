@@ -104,13 +104,13 @@ void main() {
       (tester) async {
     await pumpHomeForRole(tester, UserRole.ADMIN);
 
-    expect(find.text('¡Hola, Admin IIAP!'), findsOneWidget);
+    expect(find.text('¡Hola, Usuario!'), findsOneWidget);
     expect(
       find.text('Conectado al servidor ·\nSincronización activa'),
       findsOneWidget,
     );
     expect(
-      find.textContaining('supervisar la asistencia institucional'),
+      find.textContaining('Supervisa la asistencia institucional'),
       findsOneWidget,
     );
     expect(find.text('Sede Central IIAP - Iquitos'), findsOneWidget);

@@ -366,10 +366,10 @@ class _DashboardTabState extends State<DashboardTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DashboardGreeting(role: user.role.displayName, now: now),
+              DashboardGreeting(name: user.firstName, now: now),
               const SizedBox(height: 12),
               Text(
-                'Qué gusto verte hoy. Desde aquí puedes supervisar la asistencia institucional, emitir códigos QR y gestionar eventos y usuarios del IIAP.',
+                'Supervisa la asistencia institucional, emite códigos QR y gestiona eventos y usuarios.',
                 style: TextStyle(color: muted, fontSize: 14, height: 1.45),
               ),
               const SizedBox(height: 14),
@@ -567,19 +567,23 @@ class _DashboardTabState extends State<DashboardTab> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(dateLabel, style: TextStyle(color: muted, fontSize: 12)),
             const SizedBox(height: 6),
-            Text(
-              switch (user.gender?.toUpperCase()) {
-                'FEMENINO' => '¡Hola, Supervisora!',
-                'MASCULINO' => '¡Hola, Supervisor!',
-                _ => '¡Hola!',
-              },
-              style: TextStyle(color: ink, fontSize: 24, height: 1.12, fontWeight: FontWeight.w800),
+            SizedBox(
+              height: 30,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '¡Hola, ${user.firstName}!',
+                  maxLines: 1,
+                  style: TextStyle(color: ink, fontSize: 25, height: 1.12, fontWeight: FontWeight.w800),
+                ),
+              ),
             ),
           ])),
           Container(width: 40, height: 40, decoration: BoxDecoration(color: dark ? const Color(0xFF263639) : const Color(0xFFE4ECEB), shape: BoxShape.circle), child: Icon(Icons.waving_hand_rounded, color: const Color(0xFF0E7775), size: 23)),
         ]),
         const SizedBox(height: 12),
-        Text('Qué gusto verte hoy. Estás a cargo del registro de asistencia laboral; no olvides marcar también la tuya.', style: TextStyle(color: muted, fontSize: 14, height: 1.45)),
+        Text('Gestiona los códigos QR de asistencia de tu equipo y registra también tu propia jornada.', style: TextStyle(color: muted, fontSize: 14, height: 1.45)),
         const SizedBox(height: 14),
         Divider(height: 1, color: border),
         const SizedBox(height: 11),
@@ -647,8 +651,7 @@ class _DashboardTabState extends State<DashboardTab> {
     const weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
     const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
     final dateLabel = '${weekdays[now.weekday - 1][0].toUpperCase()}${weekdays[now.weekday - 1].substring(1)}, ${now.day} de ${months[now.month - 1]}';
-    final nameParts = user.fullName.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
-    final firstName = nameParts.isEmpty ? 'Usuario' : nameParts.first;
+    final firstName = user.firstName;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final titleColor = isDark ? Colors.white : const Color(0xFF111827);
     final inkColor = isDark ? const Color(0xFFD1D9E0) : const Color(0xFF334155);
@@ -715,7 +718,7 @@ class _DashboardTabState extends State<DashboardTab> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(dateLabel, style: TextStyle(color: mutedColor, fontSize: 12)), const SizedBox(height: 5), SizedBox(height: 34, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('¡Hola, $firstName!', style: TextStyle(color: titleColor, fontSize: 27, fontWeight: FontWeight.w800, height: 1.1))))])), const SizedBox(width: 8), Container(width: 40, height: 40, decoration: BoxDecoration(color: ThemeService.containerColor(context), borderRadius: BorderRadius.circular(15)), child: Icon(Icons.waving_hand_rounded, color: accent, size: 24))]),
                 const SizedBox(height: 16),
-                Text(entry == null ? 'Qué gusto verte hoy. Tu turno está programado de ${schedule.checkInTimeFormatted} a ${schedule.checkOutTimeFormatted} y aún no registras tu entrada.' : exit == null ? 'Tu entrada quedó registrada a las ${time(entry)}. Recuerda registrar tu salida al finalizar tu jornada.' : 'Tu jornada de hoy quedó registrada. ¡Que tengas un buen día!', style: TextStyle(color: inkColor, fontSize: 14, height: 1.45)),
+                Text(entry == null ? 'Tu turno es de ${schedule.checkInTimeFormatted} a ${schedule.checkOutTimeFormatted}. Aún no registras tu entrada.' : exit == null ? 'Entrada registrada a las ${time(entry)}. Recuerda marcar tu salida al terminar.' : 'Tu jornada de hoy quedó completa. ¡Que tengas un buen día!', style: TextStyle(color: inkColor, fontSize: 14, height: 1.45)),
                 const SizedBox(height: 15), Divider(height: 1, color: border), const SizedBox(height: 10),
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.apartment_rounded, size: 16, color: inkColor), const SizedBox(width: 6), Expanded(child: Text(_userOfficeLabel(user), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inkColor, fontSize: 12)))]), const SizedBox(height: 8), Row(children: [Expanded(child: Text(_isAfternoonShift ? 'Turno Tarde' : 'Turno Mañana', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inkColor, fontSize: 12))), const SizedBox(width: 8), Text(_currentShiftTimeRange, style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))])]),
               ]),

@@ -193,11 +193,22 @@ class EventManagerHome extends StatelessWidget {
                                           style: TextStyle(
                                               color: accent, fontSize: 12)),
                                       const SizedBox(height: 6),
-                                      const Text('¡Hola, Gestor\nde Eventos!',
-                                          style: TextStyle(
+                                      SizedBox(
+                                        height: 30,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            '¡Hola, ${user.firstName}!',
+                                            maxLines: 1,
+                                            style: const TextStyle(
                                               fontSize: 25,
                                               height: 1.15,
-                                              fontWeight: FontWeight.w800))
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ])),
                                 Container(
                                     padding: const EdgeInsets.all(9),
@@ -210,7 +221,7 @@ class EventManagerHome extends StatelessWidget {
                               ]),
                           const SizedBox(height: 15),
                           const Text(
-                              'Apoyas al Administrador de Eventos en el control de acceso, escaneo de QR y validación de asistentes en sala.',
+                              'Gestiona el control de acceso, escaneo de QR y validación de asistentes en sala.',
                               style: TextStyle(fontSize: 14, height: 1.4)),
                           const Divider(height: 27),
                           Row(children: [

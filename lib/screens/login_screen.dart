@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../services/theme_service.dart';
 import '../services/auth_service.dart';
 import '../services/api_client.dart';
-import '../widgets/leaf_logo.dart';
+import '../widgets/app_qr_logo.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_text_field.dart';
 import 'home_screen.dart';
@@ -214,10 +214,10 @@ class _LoginScreenState extends State<LoginScreen> {
         titleSpacing: 16,
         title: Row(
           children: [
-            LeafLogo(size: 26, color: ThemeService.primaryColor(context)),
+            const AppQrLogo(size: 30),
             const SizedBox(width: 10),
             Text(
-              'IIAP Asistencia',
+              'Control Asistencia',
               style: TextStyle(
                 color: ThemeService.primaryColor(context),
                 fontWeight: FontWeight.bold,
@@ -260,22 +260,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: ThemeService.cardBorder(context)),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: const LeafLogo(size: 40),
-                              ),
+                              const AppQrLogo(size: 52),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(

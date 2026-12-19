@@ -105,6 +105,17 @@ class UserModel {
   bool get canConfirmEventAttendance => !isAdminEvento;
   bool get canManageEvents =>
       isAdmin || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
+
+  /// Primer nombre del usuario autenticado (con fallback seguro).
+  String get firstName {
+    final parts = fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'Usuario';
+    return parts.first;
+  }
   /// Oficina asignada al usuario (vacía por defecto si no ha sido configurada)
   String get office {
     if (position == null ||
